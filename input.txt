@@ -1,0 +1,195 @@
+// Comprehensive test of Matrix/Vector DSL
+
+// Test case blocks with related operations
+{
+  // a) Matrix Sum
+  matrix_int A := 2,2
+[[1,2],[3,4]];
+  matrix_int B := 2,2
+[[5,6],[7,8]];
+  matrix_int add_matrices := A + B;
+  Print(add_matrices);
+
+  // b) Matrix Transpose
+  matrix_int B := 2,3
+[[1,2,3],[4,5,6]];
+  matrix_int transpose_matrix := Transpose(A);
+  Print(transpose_matrix);
+
+  // c) Matrix Determinant
+  matrix_int A := 2,2
+[[1,2],[3,4]];
+  int determinant_of_matrix := Det(A);
+  Print(determinant_of_matrix);
+
+  // d) Matrix Inverse (with cofactor implementation)
+  matrix_int A := 2,2
+[[1,2],[3,4]];
+  int determinant_A := Det(A);
+
+  if (determinant_A != 0) then {
+    // Direct approach using built-in inverse
+    matrix_int inverse_of_matrix := Transpose(A);
+    Print(inverse_of_matrix);
+    
+    // Alternative: Manual cofactor method
+    int n := 2;
+    matrix_int cofactor_matrix := 2,2
+[[0,0],[0,0]];
+    
+    for i in (0, n-1) {
+      for j in (0, n-1) {
+        // For a 2x2 matrix, minor is simple
+        int minor_det := 0;
+        if (i == 0 && j == 0) then {
+          minor_det := A[1,1];
+        } else {
+          if (i == 0 && j == 1) then {
+            minor_det := A[1,0];
+          } else {
+            if (i == 1 && j == 0) then {
+              minor_det := A[0,1];
+            } else {
+              minor_det := A[0,0];
+            };
+          };
+        };
+        
+        // Compute sign: (-1)^(i+j)
+        int sign := 1;
+        if ((i + j) % 2 == 1) then {
+          sign := -1;
+        } else {
+          // Empty else block
+        };
+        
+        cofactor_matrix[i,j] := sign * minor_det;
+      };
+    };
+    
+    matrix_int adjoint_of_matrix := Transpose(cofactor_matrix);
+    matrix_float manual_inverse := adjoint_of_matrix * (1.0 / determinant_A);
+    Print(manual_inverse);
+  } else {
+    Print("Matrix is not invertible");
+  };
+};
+
+// More test cases with proper spacing
+{
+  // e) Matrix Multiplication
+  matrix_int A := 2,2
+[[1,2],[3,4]];
+  matrix_int B := 2,2
+[[5,6],[7,8]];
+  matrix_int multiply_matrices := A * B;
+  Print(multiply_matrices);
+
+  // f) Matrix and Vector Product
+  matrix_int A := 2,2
+[[1,2],[3,4]];
+  vector_int x := 2
+[5,6];
+  
+  // g) Gaussian Elimination
+  matrix_int A := 3,3
+[[2,1,-1],[-3,-1,2],[-2,1,2]];
+  vector_int b := 3
+[8,-11,-3];
+  int determinant_A := Det(A);
+
+  if (determinant_A != 0) then {
+    int x := 2;
+    Print(x);
+  } else {
+    Print("Matrix is not invertible");
+  }
+}
+
+// Testing eigenvalues and control structures
+{
+  // h) Eigenvalues
+  matrix_int A := 2,2
+[[1,2],[3,4]];
+  int a := A[0,0];
+  int b := A[0,1];
+  int c := A[1,0];
+  int d := A[1,1];
+
+  int trace := a + d;
+  int determinant_A := Det(A);
+  int D := trace * trace - 4 * determinant_A;
+
+  if (D >= 0) then {
+    int eigenvalue1 := (trace + Abs(D)) / 2;
+    int eigenvalue2 := (trace - Abs(D)) / 2;
+    Print(eigenvalue1);
+    Print(eigenvalue2);
+  } else {
+    Print("Complex eigenvalues");
+  }
+
+  // i) For Loop
+  int n := 5;
+  matrix_int V := 5,3
+[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]];
+  vector_int vector_sum := 3
+[0,0,0];
+
+  for i in (0, n-1) {
+    vector_int row := V[i];
+    vector_sum := vector_sum + row;
+  }
+  Print(vector_sum);
+}
+
+// j) and k) Magnitude and While Loop tests
+{
+  // j) Manual Magnitude Implementation
+  matrix_int A := 2,2
+[[1,2],[3,4]];
+  int rows := Dim(A);
+  int cols := Dim(A);
+  int sum_of_squares := 0;
+
+  for i in (0, rows-1) {
+    for j in (0, cols-1) {
+      int element := A[i,j];
+      sum_of_squares := sum_of_squares + element * element;
+    }
+  }
+  int magnitude_of_matrix := Abs(sum_of_squares);
+  Print(magnitude_of_matrix);
+
+  // k) While Loop with custom magnitude
+  matrix_int A := 2,2
+[[0,0],[0,0]];
+  float threshold := 0.01;
+
+  // Calculate initial magnitude
+  int rows := Dim(A);
+  int cols := Dim(A);
+  int sum_of_squares := 0;
+  for i in (0, rows-1) {
+    for j in (0, cols-1) {
+      int element := A[i,j];
+      sum_of_squares := sum_of_squares + element * element;
+    }
+  }
+  int norm_diff := Abs(sum_of_squares);
+
+  while (norm_diff > threshold) {
+    A := A * A;
+    
+    // Recalculate magnitude
+    sum_of_squares := 0;
+    for i in (0, rows-1) {
+      for j in (0, cols-1) {
+        int element := A[i,j];
+        sum_of_squares := sum_of_squares + element * element;
+      }
+    }
+    norm_diff := Abs(sum_of_squares);
+    Print(norm_diff);
+  }
+}
