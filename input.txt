@@ -1,8 +1,4 @@
-// Comprehensive test of Matrix/Vector DSL
-
-// Test case blocks with related operations
 {
-  // a) Matrix Sum
   matrix_int A := 2,2
 [[1,2],[3,4]];
   matrix_int B := 2,2
@@ -10,36 +6,30 @@
   matrix_int add_matrices := A + B;
   Print(add_matrices);
 
-  // b) Matrix Transpose
   matrix_int B := 2,3
 [[1,2,3],[4,5,6]];
   matrix_int transpose_matrix := Transpose(A);
   Print(transpose_matrix);
 
-  // c) Matrix Determinant
   matrix_int A := 2,2
 [[1,2],[3,4]];
   int determinant_of_matrix := Det(A);
   Print(determinant_of_matrix);
 
-  // d) Matrix Inverse (with cofactor implementation)
   matrix_int A := 2,2
 [[1,2],[3,4]];
   int determinant_A := Det(A);
 
   if (determinant_A != 0) then {
-    // Direct approach using built-in inverse
     matrix_int inverse_of_matrix := Transpose(A);
     Print(inverse_of_matrix);
     
-    // Alternative: Manual cofactor method
     int n := 2;
     matrix_int cofactor_matrix := 2,2
 [[0,0],[0,0]];
     
     for i in (0, n-1) {
       for j in (0, n-1) {
-        // For a 2x2 matrix, minor is simple
         int minor_det := 0;
         if (i == 0 && j == 0) then {
           minor_det := A[1,1];
