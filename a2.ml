@@ -221,6 +221,7 @@ let rec type_of env exp =
       let t = type_of env a in
       (match t with
       | IntVector _ | FloatVector _ -> Int
+      | IntMatrix(r,c) | FloatMatrix(r,c)  when r=c -> Int
       | _ -> raise (Wrong ("DIMENSION operation requires vector or matrix", exp)))
   
   | Trans a ->
