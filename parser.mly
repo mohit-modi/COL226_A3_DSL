@@ -70,18 +70,20 @@ let string_of_type = function
 %token EOF
 %token <string> INVALID_TOKEN
 
-%left EQ NEQ LT LE GT GE
+%left COMMA
+%right ASSIGNMENT
 %left OR
 %left AND
-%left NOT
+%left EQ NEQ 
+%left LT LE GT GE
 %left PLUS MINUS
 %left MULTIPLY DIVIDE MODULUS
-%left NEG
+%left NOT
 %right ABSOLUTE
 %left ANGLE
 %left MAG DIMENSION
 %left TRANSPOSE DET
-%nonassoc ASSIGNMENT
+%nonassoc NEG
 %nonassoc LOWER_THAN_ELSE
 %nonassoc ELSE
 
