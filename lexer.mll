@@ -60,7 +60,7 @@
     | MAG -> "MAG"
     | TRANSPOSE -> "TRANSPOSE"
     | DET -> "DET" 
-    | _ -> "UNKNOWN_TOKEN"
+    (* | _ -> "UNKNOWN_TOKEN" *)
 
   (* Helper functions for parsing vectors and matrices *)
   let parse_vector_int str =
@@ -143,11 +143,11 @@ rule toy = parse
   | "Det"          { DET }
   
   (* Operators *)
-  | "+"            { PLUS }
-  | "-"            { MINUS }
-  | "*"            { MULTIPLY }
-  | "/"            { DIVIDE }
-  | "%"            { MODULUS }
+  | '+'            { PLUS }
+  | '-'            { MINUS }
+  | '*'            { MULTIPLY }
+  | '/'            { DIVIDE }
+  | '%'            { MODULUS }
   | "=="           { EQ }
   | "!="           { NEQ }
   | "<"            { LT }
@@ -160,14 +160,14 @@ rule toy = parse
   | ":="           { ASSIGNMENT }
   
   (* Delimiters *)
-  | "("            { LPAREN }
-  | ")"            { RPAREN }
-  | "{"            { LBRACE }
-  | "}"            { RBRACE }
-  | "["            { LBRACKET }
-  | "]"            { RBRACKET }
-  | ";"            { SEMICOLON }
-  | ","            { COMMA }
+  | '('            { LPAREN }
+  | ')'            { RPAREN }
+  | '{'            { LBRACE }
+  | '}'            { RBRACE }
+  | '['            { LBRACKET }
+  | ']'            { RBRACKET }
+  | ';'            { SEMICOLON }
+  | ','            { COMMA }
   
   (* Vector and matrix syntax with dimension indicators *)
   | (integer as n) '\n' ("["integer (','integer)*"]" as vec_int) {
@@ -252,10 +252,10 @@ rule toy = parse
   
   (* Error handling *)
   | ['0'-'9']+ ['a'-'z' 'A'-'Z' '_' ''''-']+ as invalid {
-      INVALID_TOKEN(invalid) 
+      (* INVALID_TOKEN(invalid)  *) raise (Failure (report_error lexbuf ("Invalid token: " ^ invalid)))
     }
   | _ as c         { 
-      INVALID_TOKEN(String.make 1 c) 
+      (* INVALID_TOKEN(String.make 1 c)  *) raise (Failure (report_error lexbuf ("Invalid character: " ^ String.make 1 c)))
     }
 
 {

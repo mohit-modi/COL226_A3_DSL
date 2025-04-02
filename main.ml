@@ -119,6 +119,7 @@ and string_of_type = function
   | FloatVector n -> Printf.sprintf "FloatVector(%d)" n
   | IntMatrix(r, c) -> Printf.sprintf "IntMatrix(%d, %d)" r c
   | FloatMatrix(r, c) -> Printf.sprintf "FloatMatrix(%d, %d)" r c
+  | Unit -> "Unit"
 
 (* Syntax check mode *)
 let check_syntax filename =
