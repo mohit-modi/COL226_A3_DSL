@@ -110,6 +110,176 @@ let rec print_expr = function
   | ElementAccess (arr, row, Some col) -> 
       Printf.sprintf "MatrixAccess(%s, %s, %s)" (print_expr arr) (print_expr row) (print_expr col)
 
+(* Print the AST with proper indentation *)
+let rec print_expr_indented expr indent =
+  let indent_str = String.make (indent * 2) ' ' in
+  match expr with
+  | T -> indent_str ^ "true"
+  | F -> indent_str ^ "false"
+  | ConstI i -> indent_str ^ string_of_int i
+  | ConstF f -> indent_str ^ string_of_float f
+  | ConstIV v -> 
+      indent_str ^ "ConstIV([\n" ^ 
+      indent_str ^ "  " ^ String.concat ",\n  " (List.map string_of_int v) ^ 
+      "\n" ^ indent_str ^ "])"
+  | ConstFV v -> 
+      indent_str ^ "ConstFV([\n" ^ 
+      indent_str ^ "  " ^ String.concat ",\n  " (List.map string_of_float v) ^ 
+      "\n" ^ indent_str ^ "])"
+  | ConstIM m -> 
+      indent_str ^ "ConstIM([\n" ^ 
+      String.concat ",\n" (List.map (fun row -> 
+        indent_str ^ "  [" ^ String.concat ", " (List.map string_of_int row) ^ "]") m) ^ 
+      "\n" ^ indent_str ^ "])"
+  | ConstFM m -> 
+      indent_str ^ "ConstFM([\n" ^ 
+      String.concat ",\n" (List.map (fun row -> 
+        indent_str ^ "  [" ^ String.concat ", " (List.map string_of_float row) ^ "]") m) ^ 
+      "\n" ^ indent_str ^ "])"
+  | Var (name, typ) -> indent_str ^ "Var(" ^ name ^ ": " ^ string_of_type typ ^ ")"
+  | Add (e1, e2) -> 
+      indent_str ^ "Add(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Sub (e1, e2) -> 
+      indent_str ^ "Sub(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Mul (e1, e2) -> 
+      indent_str ^ "Mul(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Div (e1, e2) -> 
+      indent_str ^ "Div(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Mod (e1, e2) -> 
+      indent_str ^ "Mod(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Abs e -> 
+      indent_str ^ "Abs(\n" ^ 
+      print_expr_indented e (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Eq (e1, e2) -> 
+      indent_str ^ "Eq(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Neq (e1, e2) -> 
+      indent_str ^ "Neq(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Lt (e1, e2) -> 
+      indent_str ^ "Lt(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Le (e1, e2) -> 
+      indent_str ^ "Le(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Gt (e1, e2) -> 
+      indent_str ^ "Gt(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Ge (e1, e2) -> 
+      indent_str ^ "Ge(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | And (e1, e2) -> 
+      indent_str ^ "And(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Or (e1, e2) -> 
+      indent_str ^ "Or(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Not e -> 
+      indent_str ^ "Not(\n" ^ 
+      print_expr_indented e (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Angle (e1, e2) -> 
+      indent_str ^ "Angle(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Mag e -> 
+      indent_str ^ "Magnitude(\n" ^ 
+      print_expr_indented e (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Dim e -> 
+      indent_str ^ "Dimension(\n" ^ 
+      print_expr_indented e (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Trans e -> 
+      indent_str ^ "Transpose(\n" ^ 
+      print_expr_indented e (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Det e -> 
+      indent_str ^ "Determinant(\n" ^ 
+      print_expr_indented e (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Dec (name, typ) -> 
+      indent_str ^ "Dec(" ^ name ^ ": " ^ string_of_type typ ^ ")"
+  | DecWithAssign (name, typ, e) -> 
+      indent_str ^ "DecWithAssign(" ^ name ^ ": " ^ string_of_type typ ^ ",\n" ^ 
+      print_expr_indented e (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Assign (name, e) -> 
+      indent_str ^ "Assign(" ^ name ^ ",\n" ^ 
+      print_expr_indented e (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Cond (e1, e2, e3) -> 
+      indent_str ^ "Cond(\n" ^ 
+      print_expr_indented e1 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e2 (indent + 1) ^ ",\n" ^ 
+      print_expr_indented e3 (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | ForLoop (var, start, end_expr, body) -> 
+      indent_str ^ "For(" ^ var ^ ",\n" ^ 
+      print_expr_indented start (indent + 1) ^ ",\n" ^ 
+      print_expr_indented end_expr (indent + 1) ^ ",\n" ^ 
+      print_expr_indented body (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | WhileLoop (cond, body) -> 
+      indent_str ^ "While(\n" ^ 
+      print_expr_indented cond (indent + 1) ^ ",\n" ^ 
+      print_expr_indented body (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | Seq exprs -> 
+      if List.length exprs = 0 then
+        indent_str ^ "Seq([])"
+      else
+        indent_str ^ "Seq(\n" ^ 
+        String.concat ",\n" (List.map (fun e -> print_expr_indented e (indent + 1)) exprs) ^ 
+        "\n" ^ indent_str ^ ")"
+  | Print var -> indent_str ^ "Print(" ^ var ^ ")"
+  | InputStd -> indent_str ^ "InputStd"
+  | InputFile fname -> indent_str ^ "InputFile(" ^ fname ^ ")"
+  | ElementAccess (arr, idx, None) -> 
+      indent_str ^ "VectorAccess(\n" ^ 
+      print_expr_indented arr (indent + 1) ^ ",\n" ^ 
+      print_expr_indented idx (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | ElementAccess (arr, row, Some col) -> 
+      indent_str ^ "MatrixAccess(\n" ^ 
+      print_expr_indented arr (indent + 1) ^ ",\n" ^ 
+      print_expr_indented row (indent + 1) ^ ",\n" ^ 
+      print_expr_indented col (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+
 (* String representation of types *)
 and string_of_type = function
   | Int -> "Int"
@@ -189,6 +359,7 @@ let main () =
     let ast = parse_with_error lexbuf in
     Printf.printf "Successfully parsed and type-checked the program.\n";
     Printf.printf "AST: %s\n" (print_expr ast);
+    Printf.printf "Indented AST:\n%s\n" (print_expr_indented ast 0);
     ast
   with e ->
     close_in in_channel;
