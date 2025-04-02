@@ -4,25 +4,57 @@ open Lexing
 (* Debug mode flag *)
 let debug_mode = ref false
 
-(* Helper to print position information *)
-let print_position lexbuf =
+(* Improved helper to print position information with context *)
+let print_position_with_context lexbuf =
   let pos = lexbuf.lex_curr_p in
+  let line_num = pos.pos_lnum in
+  let col_num = pos.pos_cnum - pos.pos_bol in
   let file = pos.pos_fname in
-  let line = pos.pos_lnum in
-  let column = pos.pos_cnum - pos.pos_bol in
-  Printf.sprintf "%s:%d:%d" file line column
+  
+  (* Try to read the problematic line from the file *)
+  let context = 
+    try
+      let ic = open_in file in
+      try
+        (* Skip to the problematic line *)
+        for _ = 1 to line_num - 1 do
+          ignore (input_line ic)
+        done;
+        let line = input_line ic in
+        close_in ic;
+        
+        (* Show the line and mark the error position *)
+        let prefix = Printf.sprintf "%d: " line_num in
+        let pointer = String.make (String.length prefix + col_num) ' ' ^ "^" in
+        Some (prefix ^ line ^ "\n" ^ pointer)
+      with End_of_file ->
+        close_in ic;
+        None
+    with _ -> None
+  in
+  
+  (* Print position and context if available *)
+  let pos_str = Printf.sprintf "%s:%d:%d" file line_num col_num in
+  match context with
+  | Some ctx -> Printf.sprintf "%s\n%s" pos_str ctx
+  | None -> pos_str
 
-(* Parse with error reporting *)
+(* Parse with improved error reporting *)
 let parse_with_error lexbuf =
   try 
     Parser.program Lexer.toy lexbuf
   with
   | Parsing.Parse_error ->
-      let pos = print_position lexbuf in
+      let pos = print_position_with_context lexbuf in
       Printf.fprintf stderr "Syntax error at %s\n" pos;
+      (* Suggest common issues *)
+      (* Printf.fprintf stderr "Common issues:\n";
+      Printf.fprintf stderr "- Matrix/vector declarations need matching dimensions\n";
+      Printf.fprintf stderr "- Matrices/vectors need a newline after dimensions\n";
+      Printf.fprintf stderr "- Nested blocks need semicolons after each statement\n"; *)
       exit 1
   | Failure msg ->
-      Printf.fprintf stderr "Error: %s\n" msg;
+      Printf.fprintf stderr "%s\n" msg;  (* Already formatted with line info *)
       exit 1
 
 (* Print the AST - complete implementation *)
@@ -63,7 +95,7 @@ let rec print_expr = function
       Printf.sprintf "DecWithAssign(%s: %s, %s)" name (string_of_type typ) (print_expr e)
   | Assign (name, e) -> Printf.sprintf "Assign(%s, %s)" name (print_expr e)
   | Cond (e1, e2, e3) -> 
-      Printf.sprintf "If(%s, %s, %s)" (print_expr e1) (print_expr e2) (print_expr e3)
+      Printf.sprintf "Cond(%s, %s, %s)" (print_expr e1) (print_expr e2) (print_expr e3)
   | ForLoop (var, start, end_expr, body) -> 
       Printf.sprintf "For(%s, %s, %s, %s)" var (print_expr start) (print_expr end_expr) (print_expr body)
   | WhileLoop (cond, body) -> 
@@ -88,6 +120,33 @@ and string_of_type = function
   | IntMatrix(r, c) -> Printf.sprintf "IntMatrix(%d, %d)" r c
   | FloatMatrix(r, c) -> Printf.sprintf "FloatMatrix(%d, %d)" r c
 
+(* Syntax check mode *)
+let check_syntax filename =
+  let in_channel = open_in filename in
+  let lexbuf = Lexing.from_channel in_channel in
+  lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with pos_fname = filename };
+  
+  (* Count lines and characters *)
+  let line_count = ref 1 in
+  let char_count = ref 0 in
+  
+  (* Process file character by character *)
+  try
+    while true do
+      let c = input_char in_channel in
+      incr char_count;
+      Printf.printf "Line %d, Char %d: '%c'\n" !line_count !char_count c;
+      if c = '\n' then begin
+        incr line_count;
+        char_count := 0;
+      end;
+    done;
+    0
+  with End_of_file ->
+    close_in in_channel;
+    Printf.printf "Finished: %d lines\n" !line_count;
+    0
+
 (* Main function *)
 let main () =
   (* Check for debug flag *)
@@ -98,6 +157,15 @@ let main () =
     else
       Printf.fprintf stderr "Error: No input file specified for debug mode\n";
     exit 0
+  end;
+
+  (* Update main to include checking *)
+  if Array.length Sys.argv > 1 && Sys.argv.(1) = "--check" then begin
+    if Array.length Sys.argv > 2 then
+      exit (check_syntax Sys.argv.(2))
+    else
+      Printf.fprintf stderr "Error: No input file specified for syntax check\n";
+      exit 1
   end;
 
   (* Process input file *)

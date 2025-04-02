@@ -171,15 +171,59 @@ rule toy = parse
   
   (* Vector and matrix syntax with dimension indicators *)
   | (integer as n) '\n' ("["integer (','integer)*"]" as vec_int) {
+      (* Update line position for the newline after dimension *)
+      Lexing.new_line lexbuf;
+      
+      (* Count any additional newlines in the vector content *)
+      let content = vec_int in
+      let newlines = ref 0 in
+      String.iter (fun c -> if c = '\n' then incr newlines) content;
+      for _ = 1 to !newlines do
+        Lexing.new_line lexbuf
+      done;
+      
       VECTOR_INT (int_of_string n, parse_vector_int vec_int)
     }
   | (integer as n) '\n' ("["float (','float)*"]" as vec_float) {
+      (* Update line position for the newline after dimension *)
+      Lexing.new_line lexbuf;
+      
+      (* Count any additional newlines in the vector content *)
+      let content = vec_float in
+      let newlines = ref 0 in
+      String.iter (fun c -> if c = '\n' then incr newlines) content;
+      for _ = 1 to !newlines do
+        Lexing.new_line lexbuf
+      done;
+      
       VECTOR_FLOAT (int_of_string n, parse_vector_float vec_float)
     }
   | (integer as m)','(integer as n) '\n' ("[" "["integer (','integer)*"]" (','"["integer (','integer)*"]")* "]" as mat_int) {
+      (* Update line position for the newline after dimensions *)
+      Lexing.new_line lexbuf;
+      
+      (* Track line count for the matrix content *)
+      let content = mat_int in
+      let newlines = ref 0 in
+      String.iter (fun c -> if c = '\n' then incr newlines) content;
+      for _ = 1 to !newlines do
+        Lexing.new_line lexbuf
+      done;
+      
       MATRIX_INT (int_of_string m, int_of_string n, parse_matrix_int mat_int)
     }
   | (integer as m)','(integer as n) '\n' ("[" "["float (','float)*"]" (','"["float (','float)*"]")* "]" as mat_float) {
+      (* Update line position for the newline after dimensions *)
+      Lexing.new_line lexbuf;
+      
+      (* Track line count for the matrix content *)
+      let content = mat_float in
+      let newlines = ref 0 in
+      String.iter (fun c -> if c = '\n' then incr newlines) content;
+      for _ = 1 to !newlines do
+        Lexing.new_line lexbuf
+      done;
+      
       MATRIX_FLOAT (int_of_string m, int_of_string n, parse_matrix_float mat_float)
     }
   

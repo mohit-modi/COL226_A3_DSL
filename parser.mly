@@ -2,6 +2,41 @@
 (* Header *)
 open A2
 
+(* Enhanced error reporting *)
+let line_number = ref 1  (* Track current line number *)
+let last_token_start = ref 0  (* Track token start position *)
+
+(* Update this function to track position when processing tokens *)
+let track_position pos =
+  line_number := pos.Lexing.pos_lnum;
+  last_token_start := pos.Lexing.pos_cnum - pos.Lexing.pos_bol
+
+(* Format error with position context *)
+let format_error_with_position filename msg =
+  try
+    let ic = open_in filename in
+    try
+      (* Skip to the offending line *)
+      for _ = 1 to !line_number - 1 do
+        ignore (input_line ic)
+      done;
+      let line = input_line ic in
+      close_in ic;
+      
+      (* Show the line and mark the error position *)
+      let prefix = Printf.sprintf "Line %d: " !line_number in
+      let pointer = String.make (String.length prefix + !last_token_start) ' ' ^ "^" in
+      Printf.sprintf "%s\n%s%s\n%s\nError: %s" 
+        (String.make 60 '-')
+        prefix line 
+        pointer
+        msg
+    with End_of_file ->
+      close_in ic;
+      Printf.sprintf "Line %d: %s" !line_number msg
+  with _ -> 
+    Printf.sprintf "Line %d: %s" !line_number msg
+
 (* Variable type table *)
 let var_table = Hashtbl.create 32
 
@@ -30,11 +65,17 @@ let add_var_with_assign name typ expr =
           (Hashtbl.add var_table name typ;
            DecWithAssign (name, typ, expr))
         else
-          raise (Failure ("Type mismatch in declaration of " ^ name ^ 
-                         ": expected " ^ string_of_type typ ^ 
-                         ", got " ^ string_of_type expr_type))
+          let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+          track_position (Parsing.symbol_start_pos ());
+          raise (Failure (format_error_with_position filename 
+                 ("Type mismatch in declaration of " ^ name ^ 
+                 ": expected " ^ string_of_type typ ^ 
+                 ", got " ^ string_of_type expr_type)))
       with Wrong (msg, _) -> 
-        raise (Failure ("Type error in declaration of " ^ name ^ ": " ^ msg))
+        let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+        track_position (Parsing.symbol_start_pos ());
+        raise (Failure (format_error_with_position filename 
+               ("Type error in declaration of " ^ name ^ ": " ^ msg)))
 
 let string_of_type = function
   | Int -> "Int"
@@ -111,16 +152,23 @@ expr:
     try 
       let t = Hashtbl.find var_table $1 in 
       Var($1, t)
-    with Not_found -> raise (Failure ("Undefined variable: " ^ $1))
+    with Not_found -> 
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Undefined variable: " ^ $1)))
   }
-| LPAREN expr RPAREN { let env = get_env_from_var_table () in try let _ = type_of env $2 in $2 with Wrong (msg, _) -> raise (Failure ("Type error in expression: " ^ msg)) }
+| LPAREN expr RPAREN { let env = get_env_from_var_table () in try let _ = type_of env $2 in $2 with Wrong (msg, _) -> let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+                                                                                                                    track_position (Parsing.symbol_start_pos ());
+                                                                                                                    raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg))) }
 | expr AND expr {
     let env = get_env_from_var_table () in
     try 
       let _ = type_of env (And($1, $3)) in
       And($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr OR expr {
     let env = get_env_from_var_table () in
@@ -128,7 +176,9 @@ expr:
       let _ = type_of env (Or($1, $3)) in 
       Or($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr PLUS expr {
     let env = get_env_from_var_table () in
@@ -136,7 +186,9 @@ expr:
       let _ = type_of env (Add($1, $3)) in 
       Add($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr MINUS expr {
     let env = get_env_from_var_table () in
@@ -144,7 +196,9 @@ expr:
       let _ = type_of env (Sub($1, $3)) in 
       Sub($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | MINUS expr %prec NEG {
     let env = get_env_from_var_table () in
@@ -160,7 +214,9 @@ expr:
       | _ ->
         raise (Failure ("Negation only applies to numeric types"))
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr MULTIPLY expr {
     let env = get_env_from_var_table () in
@@ -168,7 +224,9 @@ expr:
       let _ = type_of env (Mul($1, $3)) in 
       Mul($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr DIVIDE expr {
     let env = get_env_from_var_table () in
@@ -176,7 +234,9 @@ expr:
       let _ = type_of env (Div($1, $3)) in 
       Div($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr MODULUS expr {
     let env = get_env_from_var_table () in
@@ -184,7 +244,9 @@ expr:
       let _ = type_of env (Mod($1, $3)) in 
       Mod($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | ABSOLUTE expr {
     let env = get_env_from_var_table () in
@@ -192,7 +254,9 @@ expr:
       let _ = type_of env (Abs($2)) in 
       Abs($2)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr EQ expr {
     let env = get_env_from_var_table () in
@@ -200,7 +264,9 @@ expr:
       let _ = type_of env (Eq($1, $3)) in 
       Eq($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr NEQ expr {
     let env = get_env_from_var_table () in
@@ -208,7 +274,9 @@ expr:
       let _ = type_of env (Neq($1, $3)) in 
       Neq($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr LT expr {
     let env = get_env_from_var_table () in
@@ -216,7 +284,9 @@ expr:
       let _ = type_of env (Lt($1, $3)) in 
       Lt($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr LE expr {
     let env = get_env_from_var_table () in
@@ -224,7 +294,9 @@ expr:
       let _ = type_of env (Le($1, $3)) in 
       Le($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr GT expr {
     let env = get_env_from_var_table () in
@@ -232,7 +304,9 @@ expr:
       let _ = type_of env (Gt($1, $3)) in 
       Gt($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr GE expr {
     let env = get_env_from_var_table () in
@@ -240,7 +314,9 @@ expr:
       let _ = type_of env (Ge($1, $3)) in 
       Ge($1, $3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | NOT expr {
     let env = get_env_from_var_table () in
@@ -248,7 +324,9 @@ expr:
       let _ = type_of env (Not($2)) in 
       Not($2)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | ANGLE LPAREN expr COMMA expr RPAREN {
     let env = get_env_from_var_table () in
@@ -256,7 +334,9 @@ expr:
       let _ = type_of env (Angle($3, $5)) in 
       Angle($3, $5)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | MAG LPAREN expr RPAREN {
     let env = get_env_from_var_table () in
@@ -264,7 +344,9 @@ expr:
       let _ = type_of env (Mag($3)) in 
       Mag($3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | DIMENSION LPAREN expr RPAREN {
     let env = get_env_from_var_table () in
@@ -272,7 +354,9 @@ expr:
       let _ = type_of env (Dim($3)) in 
       Dim($3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | TRANSPOSE LPAREN expr RPAREN {
     let env = get_env_from_var_table () in
@@ -280,7 +364,9 @@ expr:
       let _ = type_of env (Trans($3)) in 
       Trans($3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | DET LPAREN expr RPAREN {
     let env = get_env_from_var_table () in
@@ -288,7 +374,9 @@ expr:
       let _ = type_of env (Det($3)) in 
       Det($3)
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in expression: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in expression: " ^ msg)))
   }
 | expr LBRACKET expr RBRACKET {
     let env = get_env_from_var_table () in
@@ -298,9 +386,14 @@ expr:
       match arr_type with
       | IntVector _ | FloatVector _ when idx_type = Int -> 
           ElementAccess($1, $3, None)
-      | _ -> raise (Failure ("Invalid vector access"))
+      | _ -> 
+          let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+          track_position (Parsing.symbol_start_pos ());
+          raise (Failure (format_error_with_position filename ("Invalid vector access")))
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in vector access: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in vector access: " ^ msg)))
   }
 | expr LBRACKET expr COMMA expr RBRACKET {
     let env = get_env_from_var_table () in
@@ -310,9 +403,14 @@ expr:
       let col_type = type_of env $5 in
       match matrix_type, row_type, col_type with
       | (IntMatrix _, Int, Int) | (FloatMatrix _, Int, Int) -> ElementAccess($1, $3, Some $5)
-      | _ -> raise (Failure ("Invalid matrix access"))
+      | _ -> 
+          let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+          track_position (Parsing.symbol_start_pos ());
+          raise (Failure (format_error_with_position filename ("Invalid matrix access")))
     with Wrong (msg, _) -> 
-      raise (Failure ("Type error in matrix access: " ^ msg))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in matrix access: " ^ msg)))
   }
 
 Declarations:
@@ -325,76 +423,108 @@ Declarations:
 | TYPE_MATRIX_FLOAT VARIABLE {add_var $2 (FloatMatrix (0, 0))}
 | TYPE_VECTOR_INT VARIABLE ASSIGNMENT expr {
     let env = get_env_from_var_table () in
-    let expr_type = type_of env $4 in
-    match expr_type with
-    | IntVector n -> add_var_with_assign $2 (IntVector n) $4
-    | _ -> raise (Failure ("Type mismatch: expected int vector"))
+    try
+      let expr_type = type_of env $4 in
+      match expr_type with
+      | IntVector n -> add_var_with_assign $2 (IntVector n) $4
+      | _ -> 
+          let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+          track_position (Parsing.symbol_start_pos ());
+          raise (Failure (format_error_with_position filename 
+                 ("Type mismatch: expected int vector, got " ^ string_of_type expr_type)))
+    with Wrong (msg, _) ->
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in vector declaration: " ^ msg)))
   }
 | TYPE_VECTOR_FLOAT VARIABLE ASSIGNMENT expr {
     let env = get_env_from_var_table () in
     let expr_type = type_of env $4 in
     match expr_type with
     | FloatVector n -> add_var_with_assign $2 (FloatVector n) $4
-    | _ -> raise (Failure ("Type mismatch: expected float vector"))
+    | _ -> 
+        let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+        track_position (Parsing.symbol_start_pos ());
+        raise (Failure (format_error_with_position filename ("Type mismatch: expected float vector")))
   }
 | TYPE_MATRIX_INT VARIABLE ASSIGNMENT expr {
     let env = get_env_from_var_table () in
     let expr_type = type_of env $4 in
     match expr_type with
     | IntMatrix(r, c) -> add_var_with_assign $2 (IntMatrix(r, c)) $4
-    | _ -> raise (Failure ("Type mismatch: expected int matrix"))
+    | _ -> 
+        let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+        track_position (Parsing.symbol_start_pos ());
+        raise (Failure (format_error_with_position filename ("Type mismatch: expected int matrix")))
   }
 | TYPE_MATRIX_FLOAT VARIABLE ASSIGNMENT expr {
     let env = get_env_from_var_table () in
     let expr_type = type_of env $4 in
     match expr_type with
     | FloatMatrix(r, c) -> add_var_with_assign $2 (FloatMatrix(r, c)) $4
-    | _ -> raise (Failure ("Type mismatch: expected float matrix"))
+    | _ -> 
+        let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+        track_position (Parsing.symbol_start_pos ());
+        raise (Failure (format_error_with_position filename ("Type mismatch: expected float matrix")))
   }
 | TYPE_INT VARIABLE ASSIGNMENT expr {add_var_with_assign $2 Int $4}
 | TYPE_FLOAT VARIABLE ASSIGNMENT expr {add_var_with_assign $2 Float $4}
 | TYPE_BOOL VARIABLE ASSIGNMENT expr {add_var_with_assign $2 Bool $4}
 | TYPE_INT VARIABLE ASSIGNMENT INPUT LPAREN RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 Int InputStd
   }
 | TYPE_INT VARIABLE ASSIGNMENT INPUT LPAREN FILENAME RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 Int (InputFile $6)
   }
 | TYPE_FLOAT VARIABLE ASSIGNMENT INPUT LPAREN RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 Float InputStd
   }
 | TYPE_FLOAT VARIABLE ASSIGNMENT INPUT LPAREN FILENAME RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 Float (InputFile $6)
   }
 | TYPE_BOOL VARIABLE ASSIGNMENT INPUT LPAREN RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 Bool InputStd
   }
 | TYPE_BOOL VARIABLE ASSIGNMENT INPUT LPAREN FILENAME RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 Bool (InputFile $6)
   }
 | TYPE_VECTOR_INT VARIABLE ASSIGNMENT INPUT LPAREN RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     (* Use a placeholder dimension that will be determined at runtime *)
     add_var_with_assign $2 (IntVector 0) InputStd
   }
 | TYPE_VECTOR_INT VARIABLE ASSIGNMENT INPUT LPAREN FILENAME RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 (IntVector 0) (InputFile $6)
   }
 | TYPE_VECTOR_FLOAT VARIABLE ASSIGNMENT INPUT LPAREN RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 (FloatVector 0) InputStd
   }
 | TYPE_VECTOR_FLOAT VARIABLE ASSIGNMENT INPUT LPAREN FILENAME RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 (FloatVector 0) (InputFile $6)
   }
 | TYPE_MATRIX_INT VARIABLE ASSIGNMENT INPUT LPAREN RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 (IntMatrix (0, 0)) InputStd
   }
 | TYPE_MATRIX_INT VARIABLE ASSIGNMENT INPUT LPAREN FILENAME RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 (IntMatrix (0, 0)) (InputFile $6)
   }
 | TYPE_MATRIX_FLOAT VARIABLE ASSIGNMENT INPUT LPAREN RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 (FloatMatrix (0, 0)) InputStd
   }
 | TYPE_MATRIX_FLOAT VARIABLE ASSIGNMENT INPUT LPAREN FILENAME RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     add_var_with_assign $2 (FloatMatrix (0, 0)) (InputFile $6)
   }
 
@@ -407,35 +537,48 @@ Assignment:
       if var_type = expr_type then 
         Assign($1, $3)
       else
-        raise (Failure ("Type mismatch in assignment - expected " ^ 
+        let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+        track_position (Parsing.symbol_start_pos ());
+        raise (Failure (format_error_with_position filename ("Type mismatch in assignment - expected " ^ 
                         string_of_type var_type ^ " but got " ^ 
-                        string_of_type expr_type))
+                        string_of_type expr_type)))
     with Not_found -> 
-      raise (Failure ("Assignment to undefined variable: " ^ $1))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Assignment to undefined variable: " ^ $1)))
   }
 
 | VARIABLE ASSIGNMENT INPUT LPAREN RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     try 
       let _ = Hashtbl.find var_table $1 in
       Assign($1, InputStd)
     with Not_found -> 
-      raise (Failure ("Assignment to undefined variable: " ^ $1))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Assignment to undefined variable: " ^ $1)))
   }
 | VARIABLE ASSIGNMENT INPUT LPAREN FILENAME RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     try 
       let _ = Hashtbl.find var_table $1 in 
       Assign($1, InputFile $5)
     with Not_found -> 
-      raise (Failure ("Assignment to undefined variable: " ^ $1))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Assignment to undefined variable: " ^ $1)))
   }
 
 Statement:
 | PRINT LPAREN VARIABLE RPAREN {
+    track_position (Parsing.symbol_start_pos ());
     try
       let _ = Hashtbl.find var_table $3 in
       Print($3)
     with Not_found ->
-      raise (Failure ("Cannot print undefined variable: " ^ $3))
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Cannot print undefined variable: " ^ $3)))
   }
 | Declarations { $1 }
 | Assignment { $1 }
@@ -443,17 +586,29 @@ Statement:
 //| IF LPAREN expr RPAREN LBRACE statement_list RBRACE %prec LOWER_THAN_ELSE { Cond($3, $6, Seq([])) }
 | IF LPAREN expr RPAREN LBRACE statement_list RBRACE ELSE LBRACE statement_list RBRACE { let env = get_env_from_var_table () in
                                                                                           try let _ = type_of env (Cond($3, $6, $10)) in 
-                                                                                          Cond($3, $6, $10) with Wrong (msg, _) -> raise (Failure ("Type error in if statement: " ^ msg)) }
+                                                                                          Cond($3, $6, $10) with Wrong (msg, _) -> let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+                                                                                          track_position (Parsing.symbol_start_pos ());
+                                                                                          raise (Failure (format_error_with_position filename ("Type error in if statement: " ^ msg))) }
 //| IF expr THEN LBRACE statement_list RBRACE %prec LOWER_THAN_ELSE { Cond($2, $5, Seq([])) }
-| IF expr THEN LBRACE statement_list RBRACE ELSE LBRACE statement_list RBRACE { let env = get_env_from_var_table () in 
-                                                                                  try let _ = type_of env (Cond($2, $5, $9)) in 
-                                                                                  Cond($2, $5, $9) with Wrong (msg, _) -> raise (Failure ("Type error in if statement: " ^ msg)) }
+| IF expr THEN LBRACE statement_list RBRACE ELSE LBRACE statement_list RBRACE { 
+    let env = get_env_from_var_table () in 
+    try let _ = type_of env (Cond($2, $5, $9)) in 
+        Cond($2, $5, $9) 
+    with Wrong (msg, _) -> 
+        let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+        track_position (Parsing.symbol_start_pos ());
+        raise (Failure (format_error_with_position filename ("Type error in if statement: " ^ msg))) 
+}
 | FOR VARIABLE IN LPAREN expr COMMA expr RPAREN LBRACE statement_list RBRACE { let env = get_env_from_var_table () in 
                                                                                 try let _ = type_of env (ForLoop($2, $5, $7, $10)) in 
-                                                                                ForLoop($2, $5, $7, $10) with Wrong (msg, _) -> raise (Failure ("Type error in for loop: " ^ msg)) }
+                                                                                ForLoop($2, $5, $7, $10) with Wrong (msg, _) -> let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+                                                                                track_position (Parsing.symbol_start_pos ());
+                                                                                raise (Failure (format_error_with_position filename ("Type error in for loop: " ^ msg))) }
 | WHILE LPAREN expr RPAREN LBRACE statement_list RBRACE { let env = get_env_from_var_table () in 
                                                           try let _ = type_of env (WhileLoop($3, $6)) in 
-                                                          WhileLoop($3, $6) with Wrong (msg, _) -> raise (Failure ("Type error in while loop: " ^ msg)) }
+                                                          WhileLoop($3, $6) with Wrong (msg, _) -> let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+                                                          track_position (Parsing.symbol_start_pos ());
+                                                          raise (Failure (format_error_with_position filename ("Type error in while loop: " ^ msg))) }
 
 statement_list:
 | Statement SEMICOLON { $1 }
