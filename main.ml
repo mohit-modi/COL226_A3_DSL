@@ -5,6 +5,12 @@ open Lexing
 (* Debug mode flag *)
 let debug_mode = ref false
 
+(* Add these new flags at the top of main.ml after debug_mode *)
+let ast_output_file = ref "ast_output.txt"
+let exec_output_file = ref "program_output.txt"
+let ast_only = ref false
+let execution_only = ref false
+
 (* Improved helper to print position information with context *)
 let print_position_with_context lexbuf =
   let pos = lexbuf.lex_curr_p in
@@ -340,32 +346,35 @@ let check_syntax filename =
 
 (* Main function *)
 let main () =
-  (* Check for debug flag *)
-  if Array.length Sys.argv > 1 && Sys.argv.(1) = "--debug" then begin
-    debug_mode := true;
-    if Array.length Sys.argv > 2 then
-      Lexer.debug_lex(Sys.argv.(2))
-    else
-      Printf.fprintf stderr "Error: No input file specified for debug mode\n";
+  (* Process command line arguments *)
+  let arg_spec = [
+    ("--debug", Arg.Set debug_mode, "Enable debug mode");
+    ("--ast-only", Arg.Set ast_only, "Only generate AST output, no execution");
+    ("--exec-only", Arg.Set execution_only, "Only execute program, no AST output");
+    ("--ast-file", Arg.Set_string ast_output_file, "Output file for AST (default: ast_output.txt)");
+    ("--exec-file", Arg.Set_string exec_output_file, "Output file for execution (default: program_output.txt)");
+  ] in
+  let usage_msg = "Usage: ./main.byte [options] <input_file>\nOptions:" in
+  let input_file = ref "" in
+  let anon_fun filename = input_file := filename in
+  Arg.parse arg_spec anon_fun usage_msg;
+  
+  (* Use the default behavior if no input file specified *)
+  if !input_file = "" && Array.length Sys.argv > 1 then
+    input_file := Sys.argv.(Array.length Sys.argv - 1);
+    
+  (* Rest of the argument processing *)
+  if !debug_mode && !input_file <> "" then begin
+    Lexer.debug_lex(!input_file);
     exit 0
-  end;
-
-  (* Update main to include checking *)
-  if Array.length Sys.argv > 1 && Sys.argv.(1) = "--check" then begin
-    if Array.length Sys.argv > 2 then
-      exit (check_syntax Sys.argv.(2))
-    else
-      Printf.fprintf stderr "Error: No input file specified for syntax check\n";
-      exit 1
   end;
 
   (* Process input file *)
   let in_channel =
-    if Array.length Sys.argv > 1 then
-      let filename = Sys.argv.(1) in
-      try open_in filename
+    if !input_file <> "" then
+      try open_in !input_file
       with Sys_error msg ->
-        Printf.fprintf stderr "Cannot open file %s: %s\n" filename msg;
+        Printf.fprintf stderr "Cannot open file %s: %s\n" !input_file msg;
         exit 1
     else
       stdin
@@ -373,41 +382,61 @@ let main () =
   
   let lexbuf = Lexing.from_channel in_channel in
   lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with 
-    pos_fname = if Array.length Sys.argv > 1 then Sys.argv.(1) else "stdin" };
+    pos_fname = if !input_file <> "" then !input_file else "stdin" };
   
-  (* try
+  try
     let ast = parse_with_error lexbuf in
     Printf.printf "Successfully parsed and type-checked the program.\n";
-    Printf.printf "AST: %s\n" (print_expr ast);
-    Printf.printf "Indented AST:\n%s\n" (print_expr_indented ast 0);
+    
+    (* Output AST if requested *)
+    if not !execution_only then begin
+      (* Open AST output file *)
+      let ast_oc = open_out !ast_output_file in
+      
+      (* Write AST to the file *)
+      Printf.fprintf ast_oc "--- Abstract Syntax Tree ---\n";
+      Printf.fprintf ast_oc "AST: %s\n" (print_expr ast);
+      Printf.fprintf ast_oc "Indented AST:\n%s\n" (print_expr_indented ast 0);
+      
+      close_out ast_oc;
+      Printf.printf "AST output written to %s\n" !ast_output_file;
+    end;
+    
+    (* Execute the program if requested *)
+    if not !ast_only then begin
+      Printf.printf "Evaluating program...\n";
+      
+      (* Redirect stdout to capture program output *)
+      let original_stdout = Unix.dup Unix.stdout in
+      let exec_oc = open_out !exec_output_file in
+      Unix.dup2 (Unix.descr_of_out_channel exec_oc) Unix.stdout;
+      
+      try
+        let result = Interpreter.eval_program ast in
+        
+        (* Restore stdout *)
+        flush stdout;
+        Unix.dup2 original_stdout Unix.stdout;
+        close_out exec_oc;
+        
+        Printf.printf "Program execution completed successfully.\n";
+        Printf.printf "Execution output written to %s\n" !exec_output_file;
+        
+        if result <> Interpreter.VUnit then
+          Printf.printf "Final result: %s\n" (Interpreter.string_of_value result);
+      with
+      | Interpreter.RuntimeError msg ->
+        (* Restore stdout in case of error *)
+        Unix.dup2 original_stdout Unix.stdout;
+        close_out exec_oc;
+        Printf.fprintf stderr "Runtime error: %s\n" msg;
+        exit 1
+    end;
     ast
   with e ->
     close_in in_channel;
-    raise e *)
-    try
-      let ast = parse_with_error lexbuf in
-      Printf.printf "Successfully parsed and type-checked the program.\n";
-      
-      (* Only print AST in debug mode *)
-      if !debug_mode then begin
-        Printf.printf "AST: %s\n" (print_expr ast);
-        Printf.printf "Indented AST:\n%s\n" (print_expr_indented ast 0);
-      end;
-      
-      (* Evaluate the program *)
-      Printf.printf "Evaluating program...\n";
-      try
-        let result = Interpreter.eval_program ast in
-        Printf.printf "Program execution completed successfully.\n";
-        if result <> Interpreter.VUnit then
-          Printf.printf "Result: %s\n" (Interpreter.string_of_value result);
-        ast
-      with
-      | Interpreter.RuntimeError msg ->
-        Printf.fprintf stderr "Runtime error: %s\n" msg;
-        exit 1
-    with e ->
-      close_in in_channel;
-      raise e
+    raise e
 
-let () = ignore (main ())
+(* Entry point - replace current let () = ... *)
+let () =
+  ignore (main ())

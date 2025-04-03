@@ -1,13 +1,13 @@
 # Makefile for Vector-Matrix DSL
 
 # Compiler and tools
-OCAMLCFLAGS = -I +str
+OCAMLCFLAGS = -I +str -I +unix
 OCAMLC = ocamlc $(OCAMLCFLAGS)
 OCAMLYACC = ocamlyacc
 OCAMLLEX = ocamllex
 
 # Libraries
-LIBS = str.cma
+LIBS = str.cma unix.cma
 
 # Output executable
 TARGET = main.byte
@@ -50,16 +50,19 @@ main.cmo: main.ml type_checker.cmo interpreter.cmo parser.cmi
 token: $(TARGET)
 	./$(TARGET) --debug input.txt > token.txt
 
-# Parse the input and save AST to output.txt
+# Additional rules for separate outputs
 ast: $(TARGET)
-	./$(TARGET) input.txt > output.txt
+	./$(TARGET) --ast-only --ast-file ast.txt input.txt
 
-# Run both token and AST generation
-run: token ast
+out: $(TARGET)
+	./$(TARGET) --exec-only --exec-file output.txt input.txt
+
+run: $(TARGET)
+	./$(TARGET) --ast-file ast.txt --exec-file output.txt input.txt
 
 # Clean up
 clean:
-	rm -f *.cmo *.cmi *.mli parser.ml lexer.ml $(TARGET) *.output *.conflicts
+	rm -f *.cmo *.cmi *.mli parser.ml lexer.ml $(TARGET) *.output *.conflicts ast.txt token.txt output.txt
 
 # Build dependencies explicitly
 .PHONY: all clean token ast run

@@ -463,6 +463,27 @@ let rec eval env expr =
                 ) 0.0 v1 (List.init (List.length v1) (fun i -> i))
             ) in
             env2, VFloatVector result
+        | VIntMatrix m1, VIntVector v2 ->
+          (* Check dimensions: # of columns in matrix must equal vector length *)
+          if m1 = [] then env2, VIntVector []
+          else if List.length (List.hd m1) = List.length v2 then
+              (* For each row in m1, compute dot product with v2 *)
+              let result = List.map (fun row ->
+                  List.fold_left2 (fun acc a b -> acc + a * b) 0 row v2
+              ) m1 in
+              env2, VIntVector result
+          else raise (RuntimeError "Matrix-vector multiplication dimension mismatch")
+      
+       | VFloatMatrix m1, VFloatVector v2 ->
+          (* Check dimensions: # of columns in matrix must equal vector length *)
+          if m1 = [] then env2, VFloatVector []
+          else if List.length (List.hd m1) = List.length v2 then
+              (* For each row in m1, compute dot product with v2 *)
+              let result = List.map (fun row ->
+                  List.fold_left2 (fun acc a b -> acc +. a *. b) 0.0 row v2
+              ) m1 in
+              env2, VFloatVector result
+          else raise (RuntimeError "Matrix-vector multiplication dimension mismatch")
          
          | _, _ -> raise (RuntimeError "Type mismatch in multiplication"))
   
@@ -868,22 +889,6 @@ let rec eval env expr =
           | _ -> raise (RuntimeError "While condition must evaluate to a boolean")
         in
         loop env
-        
-    (* | ElementAccess (arr, idx, None) ->
-        (* Vector access *)
-        let env1, arr_val = eval env arr in
-        let env2, idx_val = eval env1 idx in
-        (match arr_val, idx_val with
-         | VIntVector vec, VInt i ->
-             if i < 0 || i >= List.length vec then
-               raise (RuntimeError "Vector index out of bounds")
-             else env2, VInt (List.nth vec i)
-         | VFloatVector vec, VInt i ->
-             if i < 0 || i >= List.length vec then
-               raise (RuntimeError "Vector index out of bounds")
-             else env2, VFloat (List.nth vec i)
-         | _, _ -> raise (RuntimeError "Vector access requires a vector and integer index")) *)
-       (* ... existing cases ... *)
   
   (* Row extraction from matrix - modify existing case *)
   | ElementAccess (arr, idx, None) ->

@@ -141,8 +141,8 @@ let rec type_of env exp =
       | FloatVector n, FloatVector m when n = m -> Float
       | IntVector n, IntMatrix(r,c) when n = r -> IntVector c  (* Vector-matrix multiplication *)
       | FloatVector n, FloatMatrix(r,c) when n = r -> FloatVector c
-      (* | IntMatrix(r,c), IntVector n when c = 1 -> IntMatrix (r,n)  (* Matrix-vector multiplication *)
-      | FloatMatrix(r,c), FloatVector n when c = 1 -> FloatMatrix (r,n) *)
+      | IntMatrix(r,c), IntVector n when c = n -> IntVector r  (* Matrix-vector multiplication *)
+      | FloatMatrix(r,c), FloatVector n when c = n -> FloatVector r
       | _, _ -> raise (Wrong ("Type mismatch in multiplication - incompatible dimensions", exp)))
   
   | Sub (a1, a2) ->
