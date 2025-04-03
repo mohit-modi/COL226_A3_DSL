@@ -545,6 +545,61 @@ let parse_bool str =
     | Unit -> 
         VUnit
 
+(* Updated helper for reading vector input *)
+let read_vector_input vector_type size =
+  (* First line: read dimension *)
+  Printf.printf "Enter vector dimension: ";
+  flush stdout;
+  let _ = read_line () in
+  (* let dim = int_of_string (String.trim dim_input) in *)
+  
+  (* Validate dimension matches declared type *)
+  (* if dim <> size then
+    raise (RuntimeError ("Input dimension " ^ string_of_int dim ^ 
+                         " doesn't match declared size " ^ string_of_int size))
+  else *)
+    (* Second line: read vector values *)
+    Printf.printf "Enter vector values in format [v1,v2,...]: ";
+    flush stdout;
+    let vec_input = read_line () in
+    
+    (* Parse based on vector type *)
+    if vector_type = "int" then
+      parse_int_vector vec_input
+    else
+      parse_float_vector vec_input
+
+(* Updated helper for reading matrix input *)
+let read_matrix_input matrix_type rows cols =
+  (* First line: read dimensions *)
+  Printf.printf "Enter matrix dimensions as rows,cols: ";
+  flush stdout;
+  let dim_input = read_line () in
+  
+  (* Parse and validate dimensions *)
+  let dims = String.split_on_char ',' (String.trim dim_input) in
+  if List.length dims <> 2 then
+    raise (RuntimeError "Matrix dimensions should be specified as 'rows,cols'")
+  else
+    let _ = int_of_string (String.trim (List.nth dims 0)) in
+    let _ = int_of_string (String.trim (List.nth dims 1)) in
+    
+    (* if r <> rows || c <> cols then
+      raise (RuntimeError ("Input dimensions " ^ string_of_int r ^ "," ^ string_of_int c ^ 
+                           " don't match declared size " ^ string_of_int rows ^ "," ^ 
+                           string_of_int cols))
+    else
+      Second line: read matrix values *)
+      Printf.printf "Enter matrix in format [[r1c1,r1c2,...],[r2c1,r2c2,...],...]: ";
+      flush stdout;
+      let mat_input = read_line () in
+      
+      (* Parse based on matrix type *)
+      if matrix_type = "int" then
+        parse_int_matrix mat_input
+      else
+        parse_float_matrix mat_input
+
 (* Main evaluation function *)
 let rec eval env expr =
     match expr with
@@ -952,126 +1007,116 @@ let rec eval env expr =
         (* Just declare without initialization *)
         (name, VUnit):: env, VUnit
   
-    (* | DecWithAssign (name, _, e) ->
-        let env1, value = eval env e in
-        (name, value) :: env1, VUnit
-        
-    | Assign (name, e) ->
-        let env1, value = eval env e in
-        update_value env1 name value, VUnit *)
-
     | DecWithAssign (name, typ, e) ->
         (match e with
         | InputStd ->
             (* Use declared type to guide input parsing *)
-            (Printf.printf "Enter %s value: " (string_of_type typ);
-            flush stdout;
             let input_value = 
-                (match typ with
-                | Bool -> 
-                    let input = read_line () in
-                    parse_bool input
-                | Int ->
-                    let input = read_line () in
-                    parse_int input
-                | Float ->
-                    let input = read_line () in
-                    parse_float input
-                | IntVector n ->
-                    (Printf.printf "Enter %d integers in format [i1,i2,...]: " n;
-                    flush stdout;
-                    let input = read_line () in
-                    let vector = parse_int_vector input in
-                    (match vector with
-                    | VIntVector v when List.length v = n -> vector
-                    | VIntVector v -> raise (RuntimeError ("Expected vector of length " ^ string_of_int n ^ 
-                                                        ", got " ^ string_of_int (List.length v)))
-                    | _ -> raise (RuntimeError "Invalid vector format")))
-                | FloatVector n ->
-                    (Printf.printf "Enter %d floats in format [f1,f2,...]: " n;
-                    flush stdout;
-                    let input = read_line () in
-                    let vector = parse_float_vector input in
-                    (match vector with
-                    | VFloatVector v when List.length v = n -> vector
-                    | VFloatVector v -> raise (RuntimeError ("Expected vector of length " ^ string_of_int n ^ 
-                                                            ", got " ^ string_of_int (List.length v)))
-                    | _ -> raise (RuntimeError "Invalid vector format")))
-                | IntMatrix(rows, cols) ->
-                    (Printf.printf "Enter %dx%d integer matrix in format [[i11,i12,...],[i21,i22,...],...]: " rows cols;
-                    flush stdout;
-                    let input = read_line () in
-                    let matrix = parse_int_matrix input in
-                    (match matrix with
-                    | VIntMatrix m -> 
-                        if List.length m = rows && List.for_all (fun row -> List.length row = cols) m then
-                        matrix
-                        else
-                        raise (RuntimeError ("Matrix dimensions don't match declared size"))
-                    | _ -> raise (RuntimeError "Invalid matrix format")))
-                | FloatMatrix(rows, cols) ->
-                    (Printf.printf "Enter %dx%d float matrix in format [[f11,f12,...],[f21,f22,...],...]: " rows cols;
-                    flush stdout;
-                    let input = read_line () in
-                    let matrix = parse_float_matrix input in
-                    (match matrix with
-                    | VFloatMatrix m -> 
-                        if List.length m = rows && List.for_all (fun row -> List.length row = cols) m then
-                        matrix
-                        else
-                        raise (RuntimeError ("Matrix dimensions don't match declared size"))
-                    | _ -> raise (RuntimeError "Invalid matrix format")))
-                | Unit -> VUnit)
+              (match typ with
+              | Bool -> 
+                  (Printf.printf "Enter boolean value (true/false): ";
+                   flush stdout;
+                   parse_bool (read_line ()))
+              | Int ->
+                  (Printf.printf "Enter integer value: ";
+                   flush stdout;
+                   parse_int (read_line ()))
+              | Float ->
+                  (Printf.printf "Enter float value: ";
+                   flush stdout;
+                   parse_float (read_line ()))
+              | IntVector n ->
+                  read_vector_input "int" n
+              | FloatVector n ->
+                  read_vector_input "float" n
+              | IntMatrix(rows, cols) ->
+                  read_matrix_input "int" rows cols
+              | FloatMatrix(rows, cols) ->
+                  read_matrix_input "float" rows cols
+              | Unit -> VUnit)
             in
-            ((name, input_value) :: env, VUnit))
+            ((name, input_value) :: env, VUnit)
             
         | InputFile filename ->
             (* Use declared type to guide file parsing *)
             (let input_value =
-                (try
+              (try
                 let ic = open_in filename in
-                let content = really_input_string ic (in_channel_length ic) in
-                close_in ic;
+                (* For scalar types (Bool, Int, Float), read one line *)
+                (* For vectors and matrices, read two lines *)
                 (match typ with
-                | Bool -> parse_bool content
-                | Int -> parse_int content
-                | Float -> parse_float content
-                | IntVector n -> 
-                    (let vector = parse_int_vector content in
-                    (match vector with
-                    | VIntVector v when List.length v = n -> vector
-                    | VIntVector v -> raise (RuntimeError ("Expected vector of length " ^ string_of_int n ^ 
-                                                            ", got " ^ string_of_int (List.length v)))
-                    | _ -> raise (RuntimeError "Invalid vector format")))
+                | Bool | Int | Float ->
+                    let content = input_line ic in
+                    close_in ic;
+                    (match typ with
+                    | Bool -> parse_bool content
+                    | Int -> parse_int content
+                    | Float -> parse_float content
+                    | _ -> assert false) (* Unreachable *)
+                    
+                | IntVector n ->
+                    (* First line: dimension *)
+                    let dim_str = input_line ic in
+                    let dim = int_of_string (String.trim dim_str) in
+                    if dim <> n then 
+                      raise (RuntimeError ("Vector dimension mismatch: expected " ^ 
+                                          string_of_int n ^ ", got " ^ string_of_int dim))
+                    else
+                      (* Second line: vector content *)
+                      let vec_str = input_line ic in
+                      close_in ic;
+                      parse_int_vector vec_str
+                      
                 | FloatVector n ->
-                    (let vector = parse_float_vector content in
-                    (match vector with
-                    | VFloatVector v when List.length v = n -> vector
-                    | VFloatVector v -> raise (RuntimeError ("Expected vector of length " ^ string_of_int n ^ 
-                                                            ", got " ^ string_of_int (List.length v)))
-                    | _ -> raise (RuntimeError "Invalid vector format")))
+                    let dim_str = input_line ic in
+                    let dim = int_of_string (String.trim dim_str) in
+                    if dim <> n then 
+                      raise (RuntimeError ("Vector dimension mismatch: expected " ^ 
+                                          string_of_int n ^ ", got " ^ string_of_int dim))
+                    else
+                      let vec_str = input_line ic in
+                      close_in ic;
+                      parse_float_vector vec_str
+                      
                 | IntMatrix(rows, cols) ->
-                    (let matrix = parse_int_matrix content in
-                    (match matrix with
-                    | VIntMatrix m -> 
-                        if List.length m = rows && List.for_all (fun row -> List.length row = cols) m then
-                            matrix
-                        else
-                            raise (RuntimeError ("Matrix dimensions don't match declared size"))
-                    | _ -> raise (RuntimeError "Invalid matrix format")))
+                    let dims_str = input_line ic in
+                    let dims = String.split_on_char ',' (String.trim dims_str) in
+                    if List.length dims <> 2 then
+                      raise (RuntimeError "Matrix dimensions should be specified as 'rows,cols'")
+                    else
+                      let r = int_of_string (String.trim (List.nth dims 0)) in
+                      let c = int_of_string (String.trim (List.nth dims 1)) in
+                      if r <> rows || c <> cols then
+                        raise (RuntimeError ("Matrix dimension mismatch: expected " ^ 
+                                            string_of_int rows ^ "," ^ string_of_int cols ^ ", got " ^ 
+                                            string_of_int r ^ "," ^ string_of_int c))
+                      else
+                        let mat_str = input_line ic in
+                        close_in ic;
+                        parse_int_matrix mat_str
+                        
                 | FloatMatrix(rows, cols) ->
-                    (let matrix = parse_float_matrix content in
-                    (match matrix with
-                    | VFloatMatrix m -> 
-                        if List.length m = rows && List.for_all (fun row -> List.length row = cols) m then
-                            matrix
-                        else
-                            raise (RuntimeError ("Matrix dimensions don't match declared size"))
-                    | _ -> raise (RuntimeError "Invalid matrix format")))
+                    let dims_str = input_line ic in
+                    let dims = String.split_on_char ',' (String.trim dims_str) in
+                    if List.length dims <> 2 then
+                      raise (RuntimeError "Matrix dimensions should be specified as 'rows,cols'")
+                    else
+                      let r = int_of_string (String.trim (List.nth dims 0)) in
+                      let c = int_of_string (String.trim (List.nth dims 1)) in
+                      if r <> rows || c <> cols then
+                        raise (RuntimeError ("Matrix dimension mismatch: expected " ^ 
+                                            string_of_int rows ^ "," ^ string_of_int cols ^ ", got " ^ 
+                                            string_of_int r ^ "," ^ string_of_int c))
+                      else
+                        let mat_str = input_line ic in
+                        close_in ic;
+                        parse_float_matrix mat_str
+                        
                 | Unit -> VUnit)
-                with
-                | Sys_error msg -> raise (RuntimeError ("File error: " ^ msg))
-                | _ -> raise (RuntimeError ("Failed to parse file contents according to type " ^ string_of_type typ)))
+              with
+              | End_of_file -> raise (RuntimeError "Unexpected end of file")
+              | Sys_error msg -> raise (RuntimeError ("File error: " ^ msg))
+              | e -> raise (RuntimeError ("Failed to parse file contents: " ^ Printexc.to_string e)))
             in
             ((name, input_value) :: env, VUnit))
             
@@ -1081,72 +1126,9 @@ let rec eval env expr =
             ((name, value) :: env1, VUnit)))
         
     | Assign (name, e) ->
-        (* Get the variable's current type from the environment
-        (let var_type = lookup (Parser.var_table []) name in
-        (* Check if the variable is declared and has a type *)
-        (match e with
-        | InputStd ->
-            (* Handle stdin input based on variable's current type *)
-            (let input_value = 
-                (match var_type with
-                | Bool -> 
-                    (Printf.printf "Enter boolean value (true/false): ";
-                    flush stdout;
-                    parse_bool (read_line ()))
-                | Int ->
-                    (Printf.printf "Enter integer value: ";
-                    flush stdout;
-                    parse_int (read_line ()))
-                | Float ->
-                    (Printf.printf "Enter float value: ";
-                    flush stdout;
-                    parse_float (read_line ()))
-                | IntVector n ->
-                    (Printf.printf "Enter %d integers [i1,i2,...]: " n;
-                    flush stdout;
-                    parse_int_vector (read_line ()))
-                | FloatVector n ->
-                    (Printf.printf "Enter %d floats [f1,f2,...]: " n;
-                    flush stdout;
-                    parse_float_vector (read_line ()))
-                | IntMatrix(rows, cols) ->
-                    (Printf.printf "Enter %dx%d integer matrix [[i11,i12,...],[i21,i22,...],...]: " rows cols;
-                    flush stdout;
-                    parse_int_matrix (read_line ()))
-                | FloatMatrix(rows, cols) ->
-                    (Printf.printf "Enter %dx%d float matrix [[f11,f12,...],[f21,f22,...],...]: " rows cols;
-                    flush stdout;
-                    parse_float_matrix (read_line ()))
-                | Unit -> VUnit)
-            in
-            (update_value env name input_value, VUnit))
-            
-        | InputFile filename ->
-            (* Handle file input based on variable's current type *)
-            (let input_value =
-                (try
-                let ic = open_in filename in
-                let content = really_input_string ic (in_channel_length ic) in
-                close_in ic;
-                (match var_type with
-                | Bool -> parse_bool content
-                | Int -> parse_int content
-                | Float -> parse_float content
-                | IntVector n -> parse_int_vector content
-                | FloatVector n -> parse_float_vector content
-                | IntMatrix(rows, cols) -> parse_int_matrix content
-                | FloatMatrix(rows, cols) -> parse_float_matrix content
-                | Unit -> VUnit)
-                with
-                | Sys_error msg -> raise (RuntimeError ("File error: " ^ msg))
-                | _ -> raise (RuntimeError ("Failed to parse file contents according to type " ^ 
-                                            string_of_type var_type)))
-            in
-            (update_value env name input_value, VUnit)) *)
-            
-            (* Regular case - evaluate the expression normally *)
-            (let env1, value = eval env e in
-            (update_value env1 name value, VUnit))
+        (* Regular case - evaluate the expression normally *)
+        (let env1, value = eval env e in
+        (update_value env1 name value, VUnit))
         
     (* Control flow *)
     | Cond (cond, then_expr, else_expr) ->
