@@ -1,6 +1,7 @@
 %{
 (* Header *)
-open A2
+open Type_checker
+open Interpreter
 
 (* Enhanced error reporting *)
 let line_number = ref 1  (* Track current line number *)
@@ -129,13 +130,13 @@ let string_of_type = function
 %nonassoc ELSE
 
 %start program
-%type <A2.expr> program
+%type <Type_checker.expr> program
 
-%type <A2.expr> expr
-%type <A2.expr> Statement
-%type <A2.expr> Assignment
-%type <A2.expr> Declarations
-%type <A2.expr> statement_list
+%type <Type_checker.expr> expr
+%type <Type_checker.expr> Statement
+%type <Type_checker.expr> Assignment
+%type <Type_checker.expr> Declarations
+%type <Type_checker.expr> statement_list
 
 %%
 

@@ -1,344 +1,5 @@
-type types = Unit
-            | Bool
-            | Int
-            | Float
-            | IntVector of int
-            | FloatVector of int
-            | IntMatrix of int * int
-            | FloatMatrix of int * int;;
-
-type expr = 
-T | F
-| Var of string * types
-| ConstI of int  
-| ConstF of float
-| ConstIV of int list
-| ConstFV of float list
-| ConstIM of int list list
-| ConstFM of float list list
-| Add of expr * expr
-| Mul of expr * expr
-| Sub of expr * expr
-| Div of expr * expr
-| Mod of expr * expr
-| Abs of expr
-| Eq of expr * expr
-| Neq of expr * expr
-| Lt of expr * expr
-| Le of expr * expr
-| Gt of expr * expr
-| Ge of expr * expr
-| And of expr * expr
-| Or of expr * expr
-| Not of expr
-| Angle of expr * expr   
-| Mag of expr
-| Dim of expr
-| Trans of expr
-| Det of expr
-| Assign of string * expr
-| Dec of string * types
-| DecWithAssign of string * types * expr
-(* | TypeName of types *)
-| Print of string
-| InputStd 
-| InputFile of string
-| Cond of expr * expr * expr
-| Seq of expr list
-| ForLoop of string * expr * expr * expr
-| WhileLoop of expr * expr
-| ElementAccess of expr * expr * expr option;; 
-(* need to check element access *)
-
-exception Wrong of string * expr;;
-
-
-(* Environment for variable types *)
-(* type environment = (string * types) list *)
-(* need to check for environment *)
-(* Find variable type in environment *)
-let rec lookup env var =
-  match env with
-  | [] -> raise (Failure ("Unbound variable: " ^ var))
-  | (x, t)::rest -> if x = var then t else lookup rest var
-
-(* Helper function to convert types to strings for error messages *)
-let rec string_of_type = function
-  | Unit -> "Unit"
-  | Bool -> "Bool"
-  | Int -> "Int"
-  | Float -> "Float"
-  | IntVector n -> "IntVector(" ^ string_of_int n ^ ")"
-  | FloatVector n -> "FloatVector(" ^ string_of_int n ^ ")"
-  | IntMatrix(r,c) -> "IntMatrix(" ^ string_of_int r ^ "," ^ string_of_int c ^ ")"
-  | FloatMatrix(r,c) -> "FloatMatrix(" ^ string_of_int r ^ "," ^ string_of_int c ^ ")"
-
-(* Type checker *)
-let rec type_of env exp =
-  match exp with
-  (* Basic constants - These look good *)
-  | T | F -> Bool
-  | ConstI _ -> Int
-  | ConstF _ -> Float
-  | ConstIV v -> if v = [] then raise (Wrong ("Empty integer vector", exp)) else IntVector (List.length v)
-  | ConstFV v -> if v = [] then raise (Wrong ("Empty float vector", exp)) else FloatVector (List.length v)
-  | ConstIM m -> 
-      if m = [] then raise (Wrong ("Empty integer matrix", exp)) else 
-      let rows = List.length m in
-      let cols = match m with [] -> 0 | h::_ -> List.length h in
-      IntMatrix (rows, cols)
-  | ConstFM m -> 
-      if m = [] then raise (Wrong ("Empty float matrix", exp)) else 
-      let rows = List.length m in
-      let cols = match m with [] -> 0 | h::_ -> List.length h in
-      FloatMatrix (rows, cols)
-  
-  (* Variable reference *)
-  | Var(x, t) -> t 
-  
-  (* Arithmetic operations *)
-  | Add (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Int, Int -> Int
-      | Float, Float -> Float
-      | IntVector n1, IntVector n2 when n1 = n2 -> IntVector n1
-      | FloatVector n1, FloatVector n2 when n1 = n2 -> FloatVector n1
-      | IntMatrix(r1,c1), IntMatrix(r2,c2) when r1 = r2 && c1 = c2 -> IntMatrix(r1,c1)
-      | FloatMatrix(r1,c1), FloatMatrix(r2,c2) when r1 = r2 && c1 = c2 -> FloatMatrix(r1,c1)
-      | _, _ -> raise (Wrong ("Type mismatch in addition", exp)))
-
-  | And (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Bool, Bool -> Bool
-      | _, _ -> raise (Wrong ("Type mismatch in logical AND", exp)))
-
-  | Or (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Bool, Bool -> Bool
-      | _, _ -> raise (Wrong ("Type mismatch in logical OR", exp)))
-  
-  | Mul (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Int, Int -> Int
-      | Float, Float -> Float
-      | Int, IntVector n | IntVector n, Int -> IntVector n
-      | Float, FloatVector n | FloatVector n, Float -> FloatVector n
-      | Int, IntMatrix(r,c) | IntMatrix(r,c), Int -> IntMatrix(r,c)
-      | Float, FloatMatrix(r,c) | FloatMatrix(r,c), Float -> FloatMatrix(r,c)
-      (* Add proper matrix-matrix multiplication *)
-      | IntMatrix(r1,c1), IntMatrix(r2,c2) when c1 = r2 -> IntMatrix(r1,c2)
-      | FloatMatrix(r1,c1), FloatMatrix(r2,c2) when c1 = r2 -> FloatMatrix(r1,c2)
-      | IntVector n, IntVector m when n = m -> Int  (* Dot product of vectors *)
-      | FloatVector n, FloatVector m when n = m -> Float
-      | IntVector n, IntMatrix(r,c) when n = r -> IntVector c  (* Vector-matrix multiplication *)
-      | FloatVector n, FloatMatrix(r,c) when n = r -> FloatVector c
-      (* | IntMatrix(r,c), IntVector n when c = 1 -> IntMatrix (r,n)  (* Matrix-vector multiplication *)
-      | FloatMatrix(r,c), FloatVector n when c = 1 -> FloatMatrix (r,n) *)
-      | _, _ -> raise (Wrong ("Type mismatch in multiplication - incompatible dimensions", exp)))
-  
-  | Sub (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Int, Int -> Int
-      | Float, Float -> Float
-      | IntVector n1, IntVector n2 when n1 = n2 -> IntVector n1
-      | FloatVector n1, FloatVector n2 when n1 = n2 -> FloatVector n1
-      | IntMatrix(r1,c1), IntMatrix(r2,c2) when r1 = r2 && c1 = c2 -> IntMatrix(r1,c1)
-      | FloatMatrix(r1,c1), FloatMatrix(r2,c2) when r1 = r2 && c1 = c2 -> FloatMatrix(r1,c1)
-      | _, _ -> raise (Wrong ("Type mismatch in subtraction", exp)))
-  
-  | Div (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Int, Int -> Int  (* Integer division *)
-      | Float, Float -> Float
-      | _, _ -> raise (Wrong ("Type mismatch in division", exp)))
-  
-  | Mod (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Int, Int -> Int
-      | _, _ -> raise (Wrong ("Type mismatch in modulus", exp)))
-      
-  | Abs a ->
-      let t = type_of env a in
-      (match t with
-      | Int -> Int
-      | Float -> Float
-      | _ -> raise (Wrong ("Type mismatch in absolute value", exp)))
-  
-  (* Comparison operations - all return Bool *)
-  | Eq (a1, a2) | Neq (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Bool, Bool | Int, Int | Float, Float -> Bool
-      | FloatVector n1, FloatVector n2 when n1 = n2 -> Bool
-      | IntMatrix(r1,c1), IntMatrix(r2,c2) when r1 = r2 && c1 = c2 -> Bool
-      | FloatMatrix(r1,c1), FloatMatrix(r2,c2) when r1 = r2 && c1 = c2 -> Bool
-      | _, _ -> raise (Wrong ("Type mismatch in equality/inequality comparison", exp)))
-
-  | Lt (a1, a2) | Le (a1, a2) | Gt (a1, a2) | Ge (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | Int, Int | Float, Float -> Bool
-      | _, _ -> raise (Wrong ("Comparison operators only work on Int or Float values", exp)))
-
-  
-  (* Boolean operations *)
-  | Not a ->
-      let t = type_of env a in
-      (match t with
-      | Bool -> Bool
-      | _ -> raise (Wrong ("NOT operation requires boolean operand", exp)))
-  
-  | Angle (a1, a2) ->
-      let t1 = type_of env a1 in
-      let t2 = type_of env a2 in
-      (match t1, t2 with
-      | IntVector n1, IntVector n2 when n1 = n2 -> Float  (* Angle always returns float *)
-      | FloatVector n1, FloatVector n2 when n1 = n2 -> Float
-      | _, _ -> raise (Wrong ("ANGLE operation requires vectors of same dimension", exp)))
-  
-  | Mag a ->
-      let t = type_of env a in
-      (match t with
-      (* | Int -> Int
-      | Float -> Float *)
-      | IntVector _ -> Float
-      | FloatVector _ -> Float
-      | _ -> raise (Wrong ("MAG operation not defined for this type", exp)))
-  
-  | Dim a ->
-      let t = type_of env a in
-      (match t with
-      | IntVector _ | FloatVector _ -> Int
-      | IntMatrix(r,c) | FloatMatrix(r,c)  when r=c -> Int
-      | _ -> raise (Wrong ("DIMENSION operation requires vector or matrix", exp)))
-  
-  | Trans a ->
-      let t = type_of env a in
-      (match t with
-      | IntMatrix(r,c) -> IntMatrix(c,r)
-      | FloatMatrix(r,c) -> FloatMatrix(c,r)
-      | _ -> raise (Wrong ("TRANSPOSE operation requires matrix", exp)))
-  
-  | Det a ->
-      let t = type_of env a in
-      (match t with
-      | IntMatrix(r,c) when r = c -> Int
-      | FloatMatrix(r,c) when r = c -> Float
-      | _ -> raise (Wrong ("DETERMINANT operation requires square matrix", exp)))
-  
-  (* Variable declarations and assignments *)
-  | Assign (x, e) ->
-      let var_type = lookup env x in
-      let expr_type = type_of env e in
-      if var_type = expr_type then Unit
-      else raise (Wrong ("Type mismatch in assignment - expected " ^ 
-                          string_of_type var_type ^ " got " ^ 
-                          string_of_type expr_type, exp))
-  
-  | Dec (x, t) -> Unit
-  
-  | DecWithAssign (x, t, e) ->
-    (match e with
-     | InputFile _ -> 
-         (* For Input operations, trust the declared type *)
-         Unit
-     | _ ->
-         (* For other expressions, check type compatibility *)
-         let expr_type = type_of env e in
-         if t = expr_type then Unit
-         else raise (Wrong ("Type mismatch in declaration with assignment - expected " ^ 
-                            string_of_type t ^ " got " ^ 
-                            string_of_type expr_type, exp)))
-  
-  (* | TypeName t -> t *)
-  
-  (* I/O operations *)
-  | Print _ -> Unit
-  | InputStd -> 
-      (* This should be updated to return the appropriate type based on context *)
-      raise (Wrong ("InputStd must be used in an assignment context", exp))
-  
-  | InputFile filename -> 
-      (* For input operations, we'll assume the type is determined by the context *)
-      (* The parser should have already set up the declaration with the right type *)
-      Unit  (* Default for standalone expressions, will be overridden in DecWithAssign *)
-  
-  (* Control flow *)
-  | Cond (cond, e1, e2) ->
-      if type_of env cond = Bool then
-        let t1 = type_of env e1 in
-        let t2 = type_of env e2 in
-        if t1 = t2 then Unit
-        else raise (Wrong ("Type mismatch in conditional branches", exp))
-      else raise (Wrong ("Condition must be boolean", exp))
-  (* In sequencing I am not type checking every sequence  and sequencing should have type unit*)
-  | Seq exprs ->
-      (match exprs with
-      | [] -> Unit
-      | h::t -> if type_of env h = Unit then type_of env (Seq t) else raise (Wrong ("Command type mismatch in sequencing",h)) )  (* Type of sequence is type of last expression *)
-  
-  | ForLoop (iterator, start, end_expr, body) ->
-      (* Check that start and end are integers *)
-      let start_type = type_of env start in
-      let end_type = type_of env end_expr in
-      if start_type = Int && end_type = Int then
-        (* Add iterator to environment as Int *)
-        let loop_env = (iterator, Int)::env in
-        (* Type check the body in the extended environment *)
-        let _ = type_of loop_env body in
-        Unit
-      else raise (Wrong ("For loop bounds must be integers", exp))
-  
-  | WhileLoop (cond, body) ->
-      (* Check condition is boolean *)
-      let cond_type = type_of env cond in
-      if cond_type = Bool then
-        let _ = type_of env body in
-        Unit
-      else raise (Wrong ("While loop condition must be boolean", exp))
-      (* Doubt in Loop checking *)
-
-  | ElementAccess(arr, idx, None) ->
-      let arr_type = type_of env arr in
-      let idx_type = type_of env idx in
-      if idx_type <> Int then 
-        raise (Wrong ("Vector index must be integer", exp))
-      else
-        (match arr_type with
-         | IntVector _ -> Int
-         | FloatVector _ -> Float
-         | _ -> raise (Wrong ("Element access requires a vector type, got " ^ string_of_type arr_type, exp)))
-
-  | ElementAccess(arr, row, Some col) ->
-      let arr_type = type_of env arr in
-      let row_type = type_of env row in
-      let col_type = type_of env col in
-      if row_type <> Int || col_type <> Int then
-        raise (Wrong ("Matrix indices must be integers", exp))
-      else
-        (match arr_type with
-         | IntMatrix _ -> Int
-         | FloatMatrix _ -> Float
-         | _ -> raise (Wrong ("Element access requires a matrix type, got " ^ string_of_type arr_type, exp)))
-;;
-
-
+open Str
+open Type_checker
 (* Runtime values *)
 type value =
   | VUnit
@@ -422,45 +83,39 @@ let parse_bool str =
       let elements = List.map String.trim (String.split_on_char ',' content) in
       VFloatVector (List.map float_of_string elements)
   
-  (* Helper to parse a matrix of integers from string like [[1,2],[3,4]] *)
-  let parse_int_matrix str =
-    let str = String.trim str in
-    if not (String.length str >= 4 && str.[0] = '[' && str.[1] = '[' && 
-            str.[String.length str - 2] = ']' && str.[String.length str - 1] = ']') then
-      raise (Failure "Invalid matrix format")
-    else
-      let content = String.sub str 1 (String.length str - 2) in
-      (* Split into rows, each row is like [1,2] *)
-      let rows = String.split_on_char ',' content in
-      let parse_row row_str =
-        if not (String.length row_str >= 2 && row_str.[0] = '[' && row_str.[String.length row_str - 1] = ']') then
-          raise (Failure "Invalid row format")
-        else
-          let row_content = String.sub row_str 1 (String.length row_str - 2) in
-          let elements = List.map String.trim (String.split_on_char ',' row_content) in
-          List.map int_of_string elements
-      in
-      VIntMatrix (List.map parse_row rows)
-  
-  (* Helper to parse a matrix of floats from string like [[1.0,2.5],[3.7,4.2]] *)
-  let parse_float_matrix str =
-    let str = String.trim str in
-    if not (String.length str >= 4 && str.[0] = '[' && str.[1] = '[' && 
-            str.[String.length str - 2] = ']' && str.[String.length str - 1] = ']') then
-      raise (Failure "Invalid matrix format")
-    else
-      let content = String.sub str 1 (String.length str - 2) in
-      (* Split into rows, each row is like [1.0,2.5] *)
-      let rows = String.split_on_char ',' content in
-      let parse_row row_str =
-        if not (String.length row_str >= 2 && row_str.[0] = '[' && row_str.[String.length row_str - 1] = ']') then
-          raise (Failure "Invalid row format")
-        else
-          let row_content = String.sub row_str 1 (String.length row_str - 2) in
-          let elements = List.map String.trim (String.split_on_char ',' row_content) in
-          List.map float_of_string elements
-      in
-      VFloatMatrix (List.map parse_row rows)
+(* Helper to parse a matrix of integers from string like [[1,2],[3,4]] *)
+let parse_int_matrix str =
+  let str = String.trim str in
+  if not (String.length str >= 4 && str.[0] = '[' && str.[1] = '[' && 
+          str.[String.length str - 2] = ']' && str.[String.length str - 1] = ']') then
+    raise (Failure "Invalid matrix format")
+  else
+    (* Extract content between outer brackets *)
+    let content = String.sub str 2 (String.length str - 4) in
+    (* Split rows using regex *)
+    let rows = Str.split (Str.regexp "\\],\\[") content in
+    (* Parse each row *)
+    let parsed_rows = List.map (fun s -> 
+      List.map int_of_string (String.split_on_char ',' s)
+    ) rows in
+    VIntMatrix parsed_rows
+
+(* Helper to parse a matrix of floats from string like [[1.0,2.5],[3.7,4.2]] *)
+let parse_float_matrix str =
+  let str = String.trim str in
+  if not (String.length str >= 4 && str.[0] = '[' && str.[1] = '[' && 
+          str.[String.length str - 2] = ']' && str.[String.length str - 1] = ']') then
+    raise (Failure "Invalid matrix format")
+  else
+    (* Extract content between outer brackets *)
+    let content = String.sub str 2 (String.length str - 4) in
+    (* Split rows using regex *)
+    let rows = Str.split (Str.regexp "\\],\\[") content in
+    (* Parse each row *)
+    let parsed_rows = List.map (fun s -> 
+      List.map float_of_string (String.split_on_char ',' s)
+    ) rows in
+    VFloatMatrix parsed_rows
   
   (* Process input based on the expected type *)
   let process_input_for_type typ input_lines =
@@ -599,6 +254,42 @@ let read_matrix_input matrix_type rows cols =
         parse_int_matrix mat_input
       else
         parse_float_matrix mat_input
+
+(* Helper to resolve file paths relative to the executable *)
+(* Helper to resolve file paths with better debugging *)
+(* Helper to resolve file paths with better debugging *)
+let resolve_path filename =
+  (* Strip quotes if present *)
+  let clean_filename = 
+    if String.length filename >= 2 && 
+       filename.[0] = '"' && 
+       filename.[String.length filename - 1] = '"' then
+      String.sub filename 1 (String.length filename - 2)
+    else
+      filename
+  in
+  
+  Printf.eprintf "Looking for file: %s\n" clean_filename;
+  
+  let try_locations = [
+    clean_filename;                                              (* Current directory *)
+    Filename.concat (Sys.getcwd()) clean_filename;               (* Full path to current dir *)
+    Filename.concat (Filename.dirname Sys.executable_name) clean_filename; (* Executable dir *)
+  ] in
+  
+  let rec try_find = function
+    | [] -> 
+        Printf.eprintf "ERROR: File not found in any location: %s\n" clean_filename;
+        clean_filename  (* Return cleaned name even if not found *)
+    | path :: rest ->
+        Printf.eprintf "Trying path: %s\n" path;
+        if Sys.file_exists path then begin
+          Printf.eprintf "Found file at: %s\n" path;
+          path
+        end else
+          try_find rest
+  in
+  try_find try_locations
 
 (* Main evaluation function *)
 let rec eval env expr =
@@ -1037,11 +728,11 @@ let rec eval env expr =
             in
             ((name, input_value) :: env, VUnit)
             
-        | InputFile filename ->
+        | InputFile filename ->  (let resolved_filename = resolve_path filename in
             (* Use declared type to guide file parsing *)
             (let input_value =
               (try
-                let ic = open_in filename in
+                let ic = open_in resolved_filename in
                 (* For scalar types (Bool, Int, Float), read one line *)
                 (* For vectors and matrices, read two lines *)
                 (match typ with
@@ -1057,11 +748,11 @@ let rec eval env expr =
                 | IntVector n ->
                     (* First line: dimension *)
                     let dim_str = input_line ic in
-                    let dim = int_of_string (String.trim dim_str) in
-                    if dim <> n then 
+                    let _ = int_of_string (String.trim dim_str) in
+                    (* if dim <> n then 
                       raise (RuntimeError ("Vector dimension mismatch: expected " ^ 
                                           string_of_int n ^ ", got " ^ string_of_int dim))
-                    else
+                    else *)
                       (* Second line: vector content *)
                       let vec_str = input_line ic in
                       close_in ic;
@@ -1069,11 +760,11 @@ let rec eval env expr =
                       
                 | FloatVector n ->
                     let dim_str = input_line ic in
-                    let dim = int_of_string (String.trim dim_str) in
-                    if dim <> n then 
+                    let _ = int_of_string (String.trim dim_str) in
+                    (* if dim <> n then 
                       raise (RuntimeError ("Vector dimension mismatch: expected " ^ 
                                           string_of_int n ^ ", got " ^ string_of_int dim))
-                    else
+                    else *)
                       let vec_str = input_line ic in
                       close_in ic;
                       parse_float_vector vec_str
@@ -1084,13 +775,13 @@ let rec eval env expr =
                     if List.length dims <> 2 then
                       raise (RuntimeError "Matrix dimensions should be specified as 'rows,cols'")
                     else
-                      let r = int_of_string (String.trim (List.nth dims 0)) in
-                      let c = int_of_string (String.trim (List.nth dims 1)) in
-                      if r <> rows || c <> cols then
+                      let _ = int_of_string (String.trim (List.nth dims 0)) in
+                      let _ = int_of_string (String.trim (List.nth dims 1)) in
+                      (* if r <> rows || c <> cols then
                         raise (RuntimeError ("Matrix dimension mismatch: expected " ^ 
                                             string_of_int rows ^ "," ^ string_of_int cols ^ ", got " ^ 
                                             string_of_int r ^ "," ^ string_of_int c))
-                      else
+                      else *)
                         let mat_str = input_line ic in
                         close_in ic;
                         parse_int_matrix mat_str
@@ -1101,13 +792,13 @@ let rec eval env expr =
                     if List.length dims <> 2 then
                       raise (RuntimeError "Matrix dimensions should be specified as 'rows,cols'")
                     else
-                      let r = int_of_string (String.trim (List.nth dims 0)) in
-                      let c = int_of_string (String.trim (List.nth dims 1)) in
-                      if r <> rows || c <> cols then
+                      let _ = int_of_string (String.trim (List.nth dims 0)) in
+                      let _ = int_of_string (String.trim (List.nth dims 1)) in
+                      (* if r <> rows || c <> cols then
                         raise (RuntimeError ("Matrix dimension mismatch: expected " ^ 
                                             string_of_int rows ^ "," ^ string_of_int cols ^ ", got " ^ 
                                             string_of_int r ^ "," ^ string_of_int c))
-                      else
+                      else *)
                         let mat_str = input_line ic in
                         close_in ic;
                         parse_float_matrix mat_str
@@ -1115,10 +806,14 @@ let rec eval env expr =
                 | Unit -> VUnit)
               with
               | End_of_file -> raise (RuntimeError "Unexpected end of file")
-              | Sys_error msg -> raise (RuntimeError ("File error: " ^ msg))
+              | Sys_error msg -> 
+                Printf.eprintf "Error details for %s:\n" resolved_filename;
+                Printf.eprintf "- File exists check: %b\n" (Sys.file_exists resolved_filename);
+                Printf.eprintf "- Is it readable: %b\n" (try let _ = open_in resolved_filename in true with _ -> false);
+                raise (RuntimeError ("File error: " ^ msg))
               | e -> raise (RuntimeError ("Failed to parse file contents: " ^ Printexc.to_string e)))
             in
-            ((name, input_value) :: env, VUnit))
+            ((name, input_value) :: env, VUnit)))
             
         | _ ->
             (* Regular case - evaluate the expression normally *)

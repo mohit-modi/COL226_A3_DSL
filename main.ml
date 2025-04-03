@@ -1,4 +1,5 @@
-open A2
+open Type_checker
+open Interpreter
 open Lexing
 
 (* Debug mode flag *)
@@ -377,13 +378,13 @@ let main () =
       (* Evaluate the program *)
       Printf.printf "Evaluating program...\n";
       try
-        let result = A2.eval_program ast in
+        let result = Interpreter.eval_program ast in
         Printf.printf "Program execution completed successfully.\n";
-        if result <> A2.VUnit then
-          Printf.printf "Result: %s\n" (A2.string_of_value result);
+        if result <> Interpreter.VUnit then
+          Printf.printf "Result: %s\n" (Interpreter.string_of_value result);
         ast
       with
-      | A2.RuntimeError msg ->
+      | Interpreter.RuntimeError msg ->
         Printf.fprintf stderr "Runtime error: %s\n" msg;
         exit 1
     with e ->
