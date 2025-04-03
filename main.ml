@@ -112,7 +112,7 @@ let rec print_expr = function
 
 (* Print the AST with proper indentation *)
 let rec print_expr_indented expr indent =
-  let indent_str = String.make (indent * 2) ' ' in
+  let _ = String.make (indent * 2) ' ' in
   match expr with
   | T -> indent_str ^ "true"
   | F -> indent_str ^ "false"
@@ -355,7 +355,7 @@ let main () =
   lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with 
     pos_fname = if Array.length Sys.argv > 1 then Sys.argv.(1) else "stdin" };
   
-  try
+  (* try
     let ast = parse_with_error lexbuf in
     Printf.printf "Successfully parsed and type-checked the program.\n";
     Printf.printf "AST: %s\n" (print_expr ast);
@@ -363,6 +363,31 @@ let main () =
     ast
   with e ->
     close_in in_channel;
-    raise e
+    raise e *)
+    try
+      let ast = parse_with_error lexbuf in
+      Printf.printf "Successfully parsed and type-checked the program.\n";
+      
+      (* Only print AST in debug mode *)
+      if !debug_mode then begin
+        Printf.printf "AST: %s\n" (print_expr ast);
+        Printf.printf "Indented AST:\n%s\n" (print_expr_indented ast 0);
+      end;
+      
+      (* Evaluate the program *)
+      Printf.printf "Evaluating program...\n";
+      try
+        let result = A2.eval_program ast in
+        Printf.printf "Program execution completed successfully.\n";
+        if result <> A2.VUnit then
+          Printf.printf "Result: %s\n" (A2.string_of_value result);
+        ast
+      with
+      | A2.RuntimeError msg ->
+        Printf.fprintf stderr "Runtime error: %s\n" msg;
+        exit 1
+    with e ->
+      close_in in_channel;
+      raise e
 
 let () = ignore (main ())
