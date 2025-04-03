@@ -333,3 +333,557 @@ let rec type_of env exp =
          | FloatMatrix _ -> Float
          | _ -> raise (Wrong ("Element access requires a matrix type, got " ^ string_of_type arr_type, exp)))
 ;;
+
+
+(* Runtime values *)
+type value =
+  | VUnit
+  | VBool of bool
+  | VInt of int
+  | VFloat of float
+  | VIntVector of int list
+  | VFloatVector of float list
+  | VIntMatrix of int list list
+  | VFloatMatrix of float list list
+
+(* Environment for storing variable values during execution *)
+type value_env = (string * value) list
+
+(* Helper function to convert values to strings for output *)
+let rec string_of_value = function
+  | VUnit -> "unit"
+  | VBool b -> string_of_bool b
+  | VInt i -> string_of_int i
+  | VFloat f -> string_of_float f
+  | VIntVector v -> 
+      "[" ^ String.concat ", " (List.map string_of_int v) ^ "]"
+  | VFloatVector v -> 
+      "[" ^ String.concat ", " (List.map string_of_float v) ^ "]"
+  | VIntMatrix m -> 
+      "[" ^ String.concat "; " 
+        (List.map (fun row -> "[" ^ String.concat ", " 
+          (List.map string_of_int row) ^ "]") m) ^ "]"
+  | VFloatMatrix m -> 
+      "[" ^ String.concat "; " 
+        (List.map (fun row -> "[" ^ String.concat ", " 
+          (List.map string_of_float row) ^ "]") m) ^ "]"
+
+(* Exception for runtime errors *)
+exception RuntimeError of string
+
+(* Lookup a variable in the value environment *)
+let rec lookup_value env name =
+  match env with
+  | [] -> raise (RuntimeError ("Undefined variable: " ^ name))
+  | (x, v)::rest -> if x = name then v else lookup_value rest name
+
+(* Update a variable in the environment *)
+let rec update_value env name value =
+  match env with
+  | [] -> [(name, value)]
+  | (x, v)::rest -> 
+      if x = name then (name, value)::rest 
+      else (x, v)::(update_value rest name value)
+
+
+(* Main evaluation function *)
+let rec eval env expr =
+    match expr with
+    (* Basic constants *)
+    | T -> env, VBool true
+    | F -> env, VBool false
+    | ConstI n -> env, VInt n
+    | ConstF f -> env, VFloat f
+    | ConstIV v -> env, VIntVector v
+    | ConstFV v -> env, VFloatVector v
+    | ConstIM m -> env, VIntMatrix m
+    | ConstFM m -> env, VFloatMatrix m
+    
+    (* Variable lookup *)
+    | Var (name, _) -> env, lookup_value env name
+    
+    (* Arithmetic operations *)
+    | Add (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VInt (i1 + i2)
+         | VFloat f1, VFloat f2 -> env2, VFloat (f1 +. f2)
+         | VIntVector v1, VIntVector v2 -> 
+             if List.length v1 = List.length v2 then
+               env2, VIntVector (List.map2 (fun a b -> a + b) v1 v2)
+             else raise (RuntimeError "Vector dimensions don't match for addition")
+         | VFloatVector v1, VFloatVector v2 -> 
+             if List.length v1 = List.length v2 then
+               env2, VFloatVector (List.map2 (fun a b -> a +. b) v1 v2)
+             else raise (RuntimeError "Vector dimensions don't match for addition")
+         | VIntMatrix m1, VIntMatrix m2 -> 
+             let r1 = List.length m1 in
+             let r2 = List.length m2 in
+             if r1 = r2 && r1 > 0 then
+               let c1 = List.length (List.hd m1) in
+               let c2 = List.length (List.hd m2) in
+               if c1 = c2 then
+                 env2, VIntMatrix (List.map2 (fun row1 row2 -> 
+                   List.map2 (fun a b -> a + b) row1 row2) m1 m2)
+               else raise (RuntimeError "Matrix dimensions don't match for addition")
+             else raise (RuntimeError "Matrix dimensions don't match for addition")
+         | VFloatMatrix m1, VFloatMatrix m2 -> 
+             let r1 = List.length m1 in
+             let r2 = List.length m2 in
+             if r1 = r2 && r1 > 0 then
+               let c1 = List.length (List.hd m1) in
+               let c2 = List.length (List.hd m2) in
+               if c1 = c2 then
+                 env2, VFloatMatrix (List.map2 (fun row1 row2 -> 
+                   List.map2 (fun a b -> a +. b) row1 row2) m1 m2)
+               else raise (RuntimeError "Matrix dimensions don't match for addition")
+             else raise (RuntimeError "Matrix dimensions don't match for addition")
+         | _, _ -> raise (RuntimeError "Type mismatch in addition"))
+    
+    | Sub (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VInt (i1 - i2)
+         | VFloat f1, VFloat f2 -> env2, VFloat (f1 -. f2)
+         | VIntVector v1, VIntVector v2 -> 
+             if List.length v1 = List.length v2 then
+               env2, VIntVector (List.map2 (fun a b -> a - b) v1 v2)
+             else raise (RuntimeError "Vector dimensions don't match for subtraction")
+         | VFloatVector v1, VFloatVector v2 -> 
+             if List.length v1 = List.length v2 then
+               env2, VFloatVector (List.map2 (fun a b -> a -. b) v1 v2)
+             else raise (RuntimeError "Vector dimensions don't match for subtraction")
+         | VIntMatrix m1, VIntMatrix m2 -> 
+             let r1 = List.length m1 in
+             let r2 = List.length m2 in
+             if r1 = r2 && r1 > 0 then
+               let c1 = List.length (List.hd m1) in
+               let c2 = List.length (List.hd m2) in
+               if c1 = c2 then
+                 env2, VIntMatrix (List.map2 (fun row1 row2 -> 
+                   List.map2 (fun a b -> a - b) row1 row2) m1 m2)
+               else raise (RuntimeError "Matrix dimensions don't match for subtraction")
+             else raise (RuntimeError "Matrix dimensions don't match for subtraction")
+         | VFloatMatrix m1, VFloatMatrix m2 -> 
+             let r1 = List.length m1 in
+             let r2 = List.length m2 in
+             if r1 = r2 && r1 > 0 then
+               let c1 = List.length (List.hd m1) in
+               let c2 = List.length (List.hd m2) in
+               if c1 = c2 then
+                 env2, VFloatMatrix (List.map2 (fun row1 row2 -> 
+                   List.map2 (fun a b -> a -. b) row1 row2) m1 m2)
+               else raise (RuntimeError "Matrix dimensions don't match for subtraction")
+             else raise (RuntimeError "Matrix dimensions don't match for subtraction")
+         | _, _ -> raise (RuntimeError "Type mismatch in subtraction"))
+    
+    | Mul (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VInt (i1 * i2)
+         | VFloat f1, VFloat f2 -> env2, VFloat (f1 *. f2)
+         (* Scalar-vector multiplication *)
+         | VInt n, VIntVector v -> env2, VIntVector (List.map (fun x -> n * x) v)
+         | VIntVector v, VInt n -> env2, VIntVector (List.map (fun x -> x * n) v)
+         | VFloat n, VFloatVector v -> env2, VFloatVector (List.map (fun x -> n *. x) v)
+         | VFloatVector v, VFloat n -> env2, VFloatVector (List.map (fun x -> x *. n) v)
+         (* Matrix multiplication *)
+         | VIntMatrix m1, VIntMatrix m2 -> 
+             let _ = List.length m1 in
+             let r2 = List.length m2 in
+             if r2 > 0 then
+               let c1 = List.length (List.hd m1) in
+               let c2 = List.length (List.hd m2) in
+               if c1 = r2 then
+                 (* Matrix multiplication implementation *)
+                 let transpose_m2 = List.init c2 (fun j ->
+                   List.init r2 (fun i -> List.nth (List.nth m2 i) j)) in
+                 let result = List.map (fun row1 ->
+                   List.map (fun col2 ->
+                     List.fold_left2 (fun acc a b -> acc + a * b) 0 row1 col2
+                   ) transpose_m2
+                 ) m1 in
+                 env2, VIntMatrix result
+               else raise (RuntimeError "Matrix dimensions don't match for multiplication")
+             else raise (RuntimeError "Cannot multiply with empty matrix")
+         | VFloatMatrix m1, VFloatMatrix m2 -> 
+             let _ = List.length m1 in
+             let r2 = List.length m2 in
+             if r2 > 0 then
+               let c1 = List.length (List.hd m1) in
+               let c2 = List.length (List.hd m2) in
+               if c1 = r2 then
+                 (* Matrix multiplication implementation *)
+                 let transpose_m2 = List.init c2 (fun j ->
+                   List.init r2 (fun i -> List.nth (List.nth m2 i) j)) in
+                 let result = List.map (fun row1 ->
+                   List.map (fun col2 ->
+                     List.fold_left2 (fun acc a b -> acc +. a *. b) 0.0 row1 col2
+                   ) transpose_m2
+                 ) m1 in
+                 env2, VFloatMatrix result
+               else raise (RuntimeError "Matrix dimensions don't match for multiplication")
+             else raise (RuntimeError "Cannot multiply with empty matrix")  
+         (* Vector dot product *)
+         | VIntVector v1, VIntVector v2 when List.length v1 = List.length v2 ->
+             env2, VInt (List.fold_left2 (fun acc a b -> acc + a * b) 0 v1 v2)
+         | VFloatVector v1, VFloatVector v2 when List.length v1 = List.length v2 ->
+             env2, VFloat (List.fold_left2 (fun acc a b -> acc +. a *. b) 0. v1 v2)
+         | _, _ -> raise (RuntimeError "Type mismatch in multiplication"))
+  
+    | Div (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> 
+             if i2 = 0 then raise (RuntimeError "Division by zero")
+             else env2, VInt (i1 / i2)
+         | VFloat f1, VFloat f2 -> 
+             if f2 = 0.0 then raise (RuntimeError "Division by zero")
+             else env2, VFloat (f1 /. f2)
+         | _, _ -> raise (RuntimeError "Type mismatch in division"))
+  
+    | Mod (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> 
+             if i2 = 0 then raise (RuntimeError "Modulo by zero")
+             else env2, VInt (i1 mod i2)
+         | _, _ -> raise (RuntimeError "Type mismatch in modulo"))
+  
+    | Abs e ->
+        let env', v = eval env e in
+        (match v with
+         | VInt i -> env', VInt (abs i)
+         | VFloat f -> env', VFloat (abs_float f)
+         | _ -> raise (RuntimeError "Type mismatch in absolute value"))
+  
+    (* Comparisons *)
+    | Eq (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VBool (i1 = i2)
+         | VFloat f1, VFloat f2 -> env2, VBool (f1 = f2)
+         | VBool b1, VBool b2 -> env2, VBool (b1 = b2)
+         | _, _ -> raise (RuntimeError "Type mismatch in equality comparison"))
+  
+    | Neq (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VBool (i1 <> i2)
+         | VFloat f1, VFloat f2 -> env2, VBool (f1 <> f2)
+         | VBool b1, VBool b2 -> env2, VBool (b1 <> b2)
+         | _, _ -> raise (RuntimeError "Type mismatch in inequality comparison"))
+  
+    | Lt (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VBool (i1 < i2)
+         | VFloat f1, VFloat f2 -> env2, VBool (f1 < f2)
+         | _, _ -> raise (RuntimeError "Type mismatch in less-than comparison"))
+  
+    | Le (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VBool (i1 <= i2)
+         | VFloat f1, VFloat f2 -> env2, VBool (f1 <= f2)
+         | _, _ -> raise (RuntimeError "Type mismatch in less-than-or-equal comparison"))
+  
+    | Gt (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VBool (i1 > i2)
+         | VFloat f1, VFloat f2 -> env2, VBool (f1 > f2)
+         | _, _ -> raise (RuntimeError "Type mismatch in greater-than comparison"))
+  
+    | Ge (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VInt i1, VInt i2 -> env2, VBool (i1 >= i2)
+         | VFloat f1, VFloat f2 -> env2, VBool (f1 >= f2)
+         | _, _ -> raise (RuntimeError "Type mismatch in greater-than-or-equal comparison"))
+  
+    (* Boolean operations *)
+    | And (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VBool b1, VBool b2 -> env2, VBool (b1 && b2)
+         | _, _ -> raise (RuntimeError "Type mismatch in logical AND"))
+  
+    | Or (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VBool b1, VBool b2 -> env2, VBool (b1 || b2)
+         | _, _ -> raise (RuntimeError "Type mismatch in logical OR"))
+  
+    | Not e ->
+        let env1, v = eval env e in
+        (match v with
+         | VBool b -> env1, VBool (not b)
+         | _ -> raise (RuntimeError "Type mismatch in logical NOT"))
+  
+    (* Vector/Matrix operations *)
+    | Mag e ->
+        let env1, v = eval env e in
+        (match v with
+         | VIntVector vec -> 
+             let sum_squares = List.fold_left (fun acc x -> acc + x * x) 0 vec in
+             env1, VFloat (sqrt (float_of_int sum_squares))
+         | VFloatVector vec -> 
+             let sum_squares = List.fold_left (fun acc x -> acc +. x *. x) 0.0 vec in
+             env1, VFloat (sqrt sum_squares)
+         | _ -> raise (RuntimeError "Magnitude operation requires a vector"))
+  
+    | Angle (e1, e2) ->
+        let env1, v1 = eval env e1 in
+        let env2, v2 = eval env1 e2 in
+        (match v1, v2 with
+         | VIntVector vec1, VIntVector vec2 ->
+             if List.length vec1 = List.length vec2 then
+               let dot_product = List.fold_left2 (fun acc a b -> acc + a * b) 0 vec1 vec2 in
+               let mag1 = sqrt (float_of_int (List.fold_left (fun acc x -> acc + x * x) 0 vec1)) in
+               let mag2 = sqrt (float_of_int (List.fold_left (fun acc x -> acc + x * x) 0 vec2)) in
+               env2, VFloat (acos (float_of_int dot_product /. (mag1 *. mag2)))
+             else raise (RuntimeError "Vector dimensions don't match for angle calculation")
+         | VFloatVector vec1, VFloatVector vec2 ->
+             if List.length vec1 = List.length vec2 then
+               let dot_product = List.fold_left2 (fun acc a b -> acc +. a *. b) 0.0 vec1 vec2 in
+               let mag1 = sqrt (List.fold_left (fun acc x -> acc +. x *. x) 0.0 vec1) in
+               let mag2 = sqrt (List.fold_left (fun acc x -> acc +. x *. x) 0.0 vec2) in
+               env2, VFloat (acos (dot_product /. (mag1 *. mag2)))
+             else raise (RuntimeError "Vector dimensions don't match for angle calculation")
+         | _, _ -> raise (RuntimeError "Angle operation requires two vectors"))
+  
+    | Dim e ->
+        let env1, v = eval env e in
+        (match v with
+         | VIntVector vec -> env1, VInt (List.length vec)
+         | VFloatVector vec -> env1, VInt (List.length vec)
+         | VIntMatrix m when m <> [] -> env1, VInt (List.length m)  (* Returns number of rows *)
+         | VFloatMatrix m when m <> [] -> env1, VInt (List.length m)
+         | _ -> raise (RuntimeError "Dimension operation requires a vector or matrix"))
+  
+    | Trans e ->
+        let env1, v = eval env e in
+        (match v with
+         | VIntMatrix m ->
+             if m = [] then env1, VIntMatrix []
+             else
+               let rows = List.length m in
+               let cols = List.length (List.hd m) in
+               let transposed = List.init cols (fun j ->
+                 List.init rows (fun i ->
+                   List.nth (List.nth m i) j
+                 )
+               ) in
+               env1, VIntMatrix transposed
+         | VFloatMatrix m ->
+             if m = [] then env1, VFloatMatrix []
+             else
+               let rows = List.length m in
+               let cols = List.length (List.hd m) in
+               let transposed = List.init cols (fun j ->
+                 List.init rows (fun i ->
+                   List.nth (List.nth m i) j
+                 )
+               ) in
+               env1, VFloatMatrix transposed
+         | _ -> raise (RuntimeError "Transpose operation requires a matrix"))
+  
+    | Det e ->
+        let env1, v = eval env e in
+        let rec determinant_int m =
+          let n = List.length m in
+          if n = 1 then List.hd (List.hd m)
+          else if n = 2 then
+            let a = List.hd (List.hd m) in
+            let b = List.nth (List.hd m) 1 in
+            let c = List.hd (List.nth m 1) in
+            let d = List.nth (List.nth m 1) 1 in
+            a * d - b * c
+          else
+            let first_row = List.hd m in
+            List.mapi (fun j elem ->
+              let factor = if j mod 2 = 0 then elem else -elem in
+              let minor = List.tl m |> List.map (fun row ->
+                List.mapi (fun i cell -> if i = j then None else Some cell) row
+                |> List.filter_map (fun x -> x)
+              ) in
+              factor * determinant_int minor
+            ) first_row |> List.fold_left (+) 0
+        in
+        
+        let rec determinant_float m =
+          let n = List.length m in
+          if n = 1 then List.hd (List.hd m)
+          else if n = 2 then
+            let a = List.hd (List.hd m) in
+            let b = List.nth (List.hd m) 1 in
+            let c = List.hd (List.nth m 1) in
+            let d = List.nth (List.nth m 1) 1 in
+            a *. d -. b *. c
+          else
+            let first_row = List.hd m in
+            List.mapi (fun j elem ->
+              let factor = if j mod 2 = 0 then elem else -.elem in
+              let minor = List.tl m |> List.map (fun row ->
+                List.mapi (fun i cell -> if i = j then None else Some cell) row
+                |> List.filter_map (fun x -> x)
+              ) in
+              factor *. determinant_float minor
+            ) first_row |> List.fold_left (+.) 0.0
+        in
+        
+        (match v with
+         | VIntMatrix m ->
+             let rows = List.length m in
+             if m = [] || rows = 0 then env1, VInt 0
+             else if rows <> List.length (List.hd m) then
+               raise (RuntimeError "Determinant requires a square matrix")
+             else env1, VInt (determinant_int m)
+         | VFloatMatrix m ->
+             let rows = List.length m in
+             if m = [] || rows = 0 then env1, VFloat 0.0
+             else if rows <> List.length (List.hd m) then
+               raise (RuntimeError "Determinant requires a square matrix")
+             else env1, VFloat (determinant_float m)
+         | _ -> raise (RuntimeError "Determinant operation requires a matrix"))
+  
+    (* Variable declaration and assignment *)
+    | Dec (name, _) -> 
+        (* Just declare without initialization *)
+        (name, VUnit):: env, VUnit
+  
+    | DecWithAssign (name, _, e) ->
+        let env1, value = eval env e in
+        (name, value) :: env1, VUnit
+        
+    | Assign (name, e) ->
+        let env1, value = eval env e in
+        update_value env1 name value, VUnit
+        
+    (* Control flow *)
+    | Cond (cond, then_expr, else_expr) ->
+        let env1, cond_val = eval env cond in
+        (match cond_val with
+         | VBool true -> eval env1 then_expr
+         | VBool false -> eval env1 else_expr
+         | _ -> raise (RuntimeError "Condition must evaluate to a boolean"))
+  
+    | Seq exprs ->
+        (match exprs with
+         | [] -> env, VUnit
+         | [e] -> eval env e
+         | e::es -> 
+             let env1, _ = eval env e in
+             eval env1 (Seq es))
+             
+    | ForLoop (iterator, start, end_expr, body) ->
+        let env1, start_val = eval env start in
+        let env2, end_val = eval env1 end_expr in
+        (match start_val, end_val with
+         | VInt start_int, VInt end_int ->
+             let rec loop i env_loop =
+               if i > end_int then env_loop, VUnit
+               else
+                 let loop_env = (iterator, VInt i)::env_loop in
+                 let env_after, _ = eval loop_env body in
+                 let env_next = List.filter (fun (n,_) -> n <> iterator) env_after in
+                 loop (i+1) env_next
+             in
+             loop start_int env2
+         | _, _ -> raise (RuntimeError "For loop bounds must evaluate to integers"))
+  
+    | WhileLoop (cond, body) ->
+        let rec loop env_loop =
+          let env_cond, cond_val = eval env_loop cond in
+          match cond_val with
+          | VBool true ->
+              let env_after, _ = eval env_cond body in
+              loop env_after
+          | VBool false -> env_cond, VUnit
+          | _ -> raise (RuntimeError "While condition must evaluate to a boolean")
+        in
+        loop env
+        
+    | ElementAccess (arr, idx, None) ->
+        (* Vector access *)
+        let env1, arr_val = eval env arr in
+        let env2, idx_val = eval env1 idx in
+        (match arr_val, idx_val with
+         | VIntVector vec, VInt i ->
+             if i < 0 || i >= List.length vec then
+               raise (RuntimeError "Vector index out of bounds")
+             else env2, VInt (List.nth vec i)
+         | VFloatVector vec, VInt i ->
+             if i < 0 || i >= List.length vec then
+               raise (RuntimeError "Vector index out of bounds")
+             else env2, VFloat (List.nth vec i)
+         | _, _ -> raise (RuntimeError "Vector access requires a vector and integer index"))
+  
+    | ElementAccess (arr, row_expr, Some col_expr) ->
+        (* Matrix access *)
+        let env1, arr_val = eval env arr in
+        let env2, row_val = eval env1 row_expr in
+        let env3, col_val = eval env2 col_expr in
+        (match arr_val, row_val, col_val with
+         | VIntMatrix mat, VInt row, VInt col ->
+             if row < 0 || row >= List.length mat then
+               raise (RuntimeError "Matrix row index out of bounds")
+             else
+               let row_vec = List.nth mat row in
+               if col < 0 || col >= List.length row_vec then
+                 raise (RuntimeError "Matrix column index out of bounds")
+               else env3, VInt (List.nth row_vec col)
+         | VFloatMatrix mat, VInt row, VInt col ->
+             if row < 0 || row >= List.length mat then
+               raise (RuntimeError "Matrix row index out of bounds")
+             else
+               let row_vec = List.nth mat row in
+               if col < 0 || col >= List.length row_vec then
+                 raise (RuntimeError "Matrix column index out of bounds")
+               else env3, VFloat (List.nth row_vec col)
+         | _, _, _ -> raise (RuntimeError "Matrix access requires a matrix and integer indices"))
+         
+    (* I/O Operations *)
+    | Print var ->
+        let value = lookup_value env var in
+        Printf.printf "%s\n" (string_of_value value);
+        env, VUnit
+        
+    | InputStd ->
+        let input = read_line () in
+        (try env, VInt (int_of_string input)
+        with Failure _ ->
+          try env, VFloat (float_of_string input)
+          with Failure _ -> env, VUnit)
+  
+    | InputFile filename ->
+        try
+          let ic = open_in filename in
+          let content = really_input_string ic (in_channel_length ic) in
+          close_in ic;
+          try 
+            env, VInt (int_of_string content)
+            with _ -> 
+            try 
+                env, VFloat (float_of_string content)
+            with _ -> 
+                env, VUnit
+        with _ -> raise (RuntimeError ("Could not read file: " ^ filename))
+
+    let eval_program prog =
+    let env, result = eval [] prog in
+    result
