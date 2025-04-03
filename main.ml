@@ -112,7 +112,7 @@ let rec print_expr = function
 
 (* Print the AST with proper indentation *)
 let rec print_expr_indented expr indent =
-  let _ = String.make (indent * 2) ' ' in
+  let indent_str = String.make (indent * 2) ' ' in
   match expr with
   | T -> indent_str ^ "true"
   | F -> indent_str ^ "false"
