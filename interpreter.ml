@@ -869,7 +869,7 @@ let rec eval env expr =
         in
         loop env
         
-    | ElementAccess (arr, idx, None) ->
+    (* | ElementAccess (arr, idx, None) ->
         (* Vector access *)
         let env1, arr_val = eval env arr in
         let env2, idx_val = eval env1 idx in
@@ -882,7 +882,33 @@ let rec eval env expr =
              if i < 0 || i >= List.length vec then
                raise (RuntimeError "Vector index out of bounds")
              else env2, VFloat (List.nth vec i)
-         | _, _ -> raise (RuntimeError "Vector access requires a vector and integer index"))
+         | _, _ -> raise (RuntimeError "Vector access requires a vector and integer index")) *)
+       (* ... existing cases ... *)
+  
+  (* Row extraction from matrix - modify existing case *)
+  | ElementAccess (arr, idx, None) ->
+    let env', arr_val = eval env arr in
+    let env'', idx_val = eval env' idx in
+    (match arr_val, idx_val with
+     | VIntVector vec, VInt i ->
+         if i < 0 || i >= List.length vec then
+           raise (RuntimeError "Vector index out of bounds")
+         else env'', VInt (List.nth vec i)
+     | VFloatVector vec, VInt i ->
+         if i < 0 || i >= List.length vec then
+           raise (RuntimeError "Vector index out of bounds")
+         else env'', VFloat (List.nth vec i)
+     | VIntMatrix mat, VInt i ->
+         (* NEW: Extract row i as vector *)
+         if i < 0 || i >= List.length mat then
+           raise (RuntimeError "Matrix row index out of bounds")
+         else env'', VIntVector (List.nth mat i)
+     | VFloatMatrix mat, VInt i ->
+         (* NEW: Extract row i as vector *)
+         if i < 0 || i >= List.length mat then
+           raise (RuntimeError "Matrix row index out of bounds")
+         else env'', VFloatVector (List.nth mat i)
+     | _, _ -> raise (RuntimeError "Vector/Matrix access requires vector/matrix and integer index"))
   
     | ElementAccess (arr, row_expr, Some col_expr) ->
         (* Matrix access *)
@@ -907,6 +933,123 @@ let rec eval env expr =
                  raise (RuntimeError "Matrix column index out of bounds")
                else env3, VFloat (List.nth row_vec col)
          | _, _, _ -> raise (RuntimeError "Matrix access requires a matrix and integer indices"))
+
+    | ElementAssign (arr, idx, None, value_expr) ->
+          (let env1, arr_val = eval env arr in
+          let env2, idx_val = eval env1 idx in 
+          let env3, value = eval env2 value_expr in
+          (match arr_val, idx_val with
+           | VIntVector vec, VInt i ->
+               if i < 0 || i >= List.length vec then
+                 raise (RuntimeError "Vector index out of bounds")
+               else (match value with
+                    | VInt new_val -> 
+                        (* Create updated vector *)
+                        let updated_vec = 
+                          List.mapi (fun j x -> if j = i then new_val else x) vec in
+                        (* Find variable name to update *)
+                        (match arr with
+                         | Var(name, _) -> 
+                             update_value env3 name (VIntVector updated_vec), VUnit
+                         | _ -> raise (RuntimeError "Left side of assignment must be a variable"))
+                    | _ -> raise (RuntimeError "Type mismatch in element assignment"))
+           
+           | VFloatVector vec, VInt i ->
+               (* Similar to IntVector case *)
+               if i < 0 || i >= List.length vec then
+                 raise (RuntimeError "Vector index out of bounds")
+                else (match value with
+                | VFloat new_val -> 
+                    let updated_vec = 
+                      List.mapi (fun j x -> if j = i then new_val else x) vec in
+                    (match arr with
+                     | Var(name, _) -> 
+                         update_value env3 name (VFloatVector updated_vec), VUnit
+                     | _ -> raise (RuntimeError "Left side of assignment must be a variable"))
+                | _ -> raise (RuntimeError "Type mismatch in element assignment"))
+          | VIntMatrix mat, VInt i ->
+                  (* Assign a vector to a row in the matrix *)
+                  if i < 0 || i >= List.length mat then
+                    raise (RuntimeError "Matrix row index out of bounds")
+                  else (match value with
+                       | VIntVector row ->
+                           if List.length (List.nth mat 0) <> List.length row then
+                             raise (RuntimeError "Vector length doesn't match matrix width")
+                           else
+                             let updated_mat = 
+                               List.mapi (fun j r -> if j = i then row else r) mat in
+                             (match arr with
+                              | Var(name, _) -> 
+                                  update_value env3 name (VIntMatrix updated_mat), VUnit
+                              | _ -> raise (RuntimeError "Left side of assignment must be a variable"))
+                       | _ -> raise (RuntimeError "Type mismatch in matrix row assignment"))
+                       
+          | VFloatMatrix mat, VInt i -> 
+                  (* Similar to IntMatrix case *)
+                  if i < 0 || i >= List.length mat then
+                    raise (RuntimeError "Matrix row index out of bounds")
+                  else (match value with
+                       | VFloatVector row ->
+                           if List.length (List.nth mat 0) <> List.length row then
+                             raise (RuntimeError "Vector length doesn't match matrix width")
+                           else
+                             let updated_mat = 
+                               List.mapi (fun j r -> if j = i then row else r) mat in
+                             (match arr with
+                              | Var(name, _) -> 
+                                  update_value env3 name (VFloatMatrix updated_mat), VUnit
+                              | _ -> raise (RuntimeError "Left side of assignment must be a variable"))
+                       | _ -> raise (RuntimeError "Type mismatch in matrix row assignment"))
+                  
+          | _, _ -> raise (RuntimeError "Vector/Matrix element assignment requires vector/matrix and integer index")))
+
+    | ElementAssign (arr, row_expr, Some col_expr, value_expr) ->
+            (let env1, arr_val = eval env arr in
+            let env2, row_val = eval env1 row_expr in
+            let env3, col_val = eval env2 col_expr in
+            let env4, value = eval env3 value_expr in
+            (match arr_val, row_val, col_val with
+             | VIntMatrix mat, VInt row, VInt col ->
+                 if row < 0 || row >= List.length mat then
+                   raise (RuntimeError "Matrix row index out of bounds")
+                 else if col < 0 || col >= List.length (List.nth mat 0) then
+                   raise (RuntimeError "Matrix column index out of bounds")
+                 else (match value with
+                      | VInt new_val -> 
+                          (* Create updated matrix *)
+                          let updated_mat = 
+                            List.mapi (fun i r -> 
+                              if i = row then 
+                                List.mapi (fun j x -> if j = col then new_val else x) r
+                              else r) mat in
+                          (* Find variable name to update *)
+                          (match arr with
+                           | Var(name, _) -> 
+                               update_value env4 name (VIntMatrix updated_mat), VUnit
+                           | _ -> raise (RuntimeError "Left side of assignment must be a variable"))
+                      | _ -> raise (RuntimeError "Type mismatch in matrix element assignment"))
+                      
+             | VFloatMatrix mat, VInt row, VInt col ->
+                  if row < 0 || row >= List.length mat then
+                    raise (RuntimeError "Matrix row index out of bounds")
+                  else if col < 0 || col >= List.length (List.nth mat 0) then
+                    raise (RuntimeError "Matrix column index out of bounds")
+                  else (match value with
+                        | VFloat new_val -> 
+                            (* Create updated matrix *)
+                            let updated_mat = 
+                              List.mapi (fun i r -> 
+                                if i = row then 
+                                  List.mapi (fun j x -> if j = col then new_val else x) r
+                                else r) mat in
+                            (* Find variable name to update *)
+                            (match arr with
+                            | Var(name, _) -> 
+                                update_value env4 name (VFloatMatrix updated_mat), VUnit
+                            | _ -> raise (RuntimeError "Left side of assignment must be a variable"))
+                        | _ -> raise (RuntimeError "Type mismatch in matrix element assignment"))
+
+             | _, _, _ -> raise (RuntimeError "Matrix element assignment requires matrix and integer indices")))
          
     (* I/O Operations *)
     | Print var ->

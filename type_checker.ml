@@ -47,7 +47,8 @@ T | F
 | Seq of expr list
 | ForLoop of string * expr * expr * expr
 | WhileLoop of expr * expr
-| ElementAccess of expr * expr * expr option;; 
+| ElementAccess of expr * expr * expr option
+| ElementAssign of expr * expr * (expr option) * expr;;
 (* need to check element access *)
 
 exception Wrong of string * expr;;
@@ -314,16 +315,13 @@ let rec type_of env exp =
       else raise (Wrong ("While loop condition must be boolean", exp))
       (* Doubt in Loop checking *)
 
-  | ElementAccess(arr, idx, None) ->
-      let arr_type = type_of env arr in
-      let idx_type = type_of env idx in
-      if idx_type <> Int then 
-        raise (Wrong ("Vector index must be integer", exp))
-      else
-        (match arr_type with
-         | IntVector _ -> Int
-         | FloatVector _ -> Float
-         | _ -> raise (Wrong ("Element access requires a vector type, got " ^ string_of_type arr_type, exp)))
+| ElementAccess (arr, idx, None) ->
+(match type_of env arr with
+    | IntVector _ -> Int
+    | FloatVector _ -> Float
+    | IntMatrix (_, cols) -> IntVector cols  (* Return vector type for matrix[i] *)
+    | FloatMatrix (_, cols) -> FloatVector cols  (* Return vector type for matrix[i] *)
+    | _ -> raise (Wrong ("Expected vector or matrix for element access", exp)))
 
   | ElementAccess(arr, row, Some col) ->
       let arr_type = type_of env arr in
@@ -336,6 +334,24 @@ let rec type_of env exp =
          | IntMatrix _ -> Int
          | FloatMatrix _ -> Float
          | _ -> raise (Wrong ("Element access requires a matrix type, got " ^ string_of_type arr_type, exp)))
+    | ElementAssign (arr, idx, None, value) ->
+        (* Handle vector assignment *)
+        (match type_of env arr, type_of env value with
+            | IntVector n, Int -> Unit  (* Return the vector type *)
+            | FloatVector n, Float -> Unit
+            | IntMatrix (rows, cols), IntVector cols' when cols = cols' -> 
+                (* Assign a row to a matrix *)
+                Unit
+            | t1, t2 -> raise (Wrong ("Type mismatch in vector element assignment: " ^ 
+                                    string_of_type t1 ^ " and " ^ string_of_type t2, exp)))
+    
+    | ElementAssign (arr, row_idx, Some col_idx, value) ->
+        (* Handle matrix element assignment *)
+        (match type_of env arr, type_of env value with
+            | IntMatrix (rows, cols), Int -> Unit
+            | FloatMatrix (rows, cols), Float -> Unit
+            | t1, t2 -> raise (Wrong ("Type mismatch in matrix element assignment: " ^ 
+                                    string_of_type t1 ^ " and " ^ string_of_type t2, exp)))
 ;;
 
 

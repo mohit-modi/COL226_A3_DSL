@@ -110,6 +110,12 @@ let rec print_expr = function
       Printf.sprintf "VectorAccess(%s, %s)" (print_expr arr) (print_expr idx)
   | ElementAccess (arr, row, Some col) -> 
       Printf.sprintf "MatrixAccess(%s, %s, %s)" (print_expr arr) (print_expr row) (print_expr col)
+  | ElementAssign (arr, idx, None, expr) -> 
+      Printf.sprintf "VectorElemAssign(%s, %s, %s)" 
+        (print_expr arr) (print_expr idx) (print_expr expr)
+  | ElementAssign (arr, row, Some col, expr) -> 
+      Printf.sprintf "MatrixElemAssign(%s, %s, %s, %s)" 
+        (print_expr arr) (print_expr row) (print_expr col) (print_expr expr)
 
 (* Print the AST with proper indentation *)
 let rec print_expr_indented expr indent =
@@ -279,6 +285,19 @@ let rec print_expr_indented expr indent =
       print_expr_indented arr (indent + 1) ^ ",\n" ^ 
       print_expr_indented row (indent + 1) ^ ",\n" ^ 
       print_expr_indented col (indent + 1) ^ "\n" ^ 
+      indent_str ^ ")"
+  | ElementAssign (arr, idx, None, expr) -> 
+      indent_str ^ "VectorElemAssign(\n" ^ 
+      print_expr_indented arr (indent + 1) ^ ",\n" ^
+      print_expr_indented idx (indent + 1) ^ ",\n" ^
+      print_expr_indented expr (indent + 1) ^ "\n" ^
+      indent_str ^ ")"
+  | ElementAssign (arr, row, Some col, expr) -> 
+      indent_str ^ "MatrixElemAssign(\n" ^ 
+      print_expr_indented arr (indent + 1) ^ ",\n" ^
+      print_expr_indented row (indent + 1) ^ ",\n" ^
+      print_expr_indented col (indent + 1) ^ ",\n" ^
+      print_expr_indented expr (indent + 1) ^ "\n" ^
       indent_str ^ ")"
 
 (* String representation of types *)

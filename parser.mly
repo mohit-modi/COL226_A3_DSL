@@ -385,16 +385,16 @@ expr:
       let arr_type = type_of env $1 in
       let idx_type = type_of env $3 in
       match arr_type with
-      | IntVector _ | FloatVector _ when idx_type = Int -> 
+      | IntVector _ | FloatVector _ | IntMatrix _ | FloatMatrix _ when idx_type = Int -> 
           ElementAccess($1, $3, None)
       | _ -> 
           let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
           track_position (Parsing.symbol_start_pos ());
-          raise (Failure (format_error_with_position filename ("Invalid vector access")))
+          raise (Failure (format_error_with_position filename ("Invalid vector/matrix access")))
     with Wrong (msg, _) -> 
       let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
       track_position (Parsing.symbol_start_pos ());
-      raise (Failure (format_error_with_position filename ("Type error in vector access: " ^ msg)))
+      raise (Failure (format_error_with_position filename ("Type error in element access: " ^ msg)))
   }
 | expr LBRACKET expr COMMA expr RBRACKET {
     let env = get_env_from_var_table () in
@@ -569,6 +569,42 @@ Assignment:
       track_position (Parsing.symbol_start_pos ());
       raise (Failure (format_error_with_position filename ("Assignment to undefined variable: " ^ $1)))
   }
+ | expr LBRACKET expr RBRACKET ASSIGNMENT expr {
+    let env = get_env_from_var_table () in
+    try 
+      let arr_type = type_of env $1 in
+      let idx_type = type_of env $3 in
+      match arr_type with
+      | IntVector _ | FloatVector _ | IntMatrix _ | FloatMatrix _ when idx_type = Int -> 
+          ElementAssign ($1, $3, None, $6)
+      | _ -> 
+          let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+          track_position (Parsing.symbol_start_pos ());
+          raise (Failure (format_error_with_position filename ("Invalid vector assignment")))
+    with Wrong (msg, _) -> 
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in vector assignment: " ^ msg)))
+  }
+  | expr LBRACKET expr COMMA expr RBRACKET ASSIGNMENT expr {
+    let env = get_env_from_var_table () in
+    try
+      let matrix_type = type_of env $1 in
+      let row_type = type_of env $3 in
+      let col_type = type_of env $5 in
+      match matrix_type, row_type, col_type with
+      | (IntMatrix _, Int, Int) | (FloatMatrix _, Int, Int) -> 
+          ElementAssign ($1, $3, Some $5, $8)
+      | _ -> 
+          let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+          track_position (Parsing.symbol_start_pos ());
+          raise (Failure (format_error_with_position filename ("Invalid matrix assignment")))
+    with Wrong (msg, _) -> 
+      let filename = (Parsing.symbol_start_pos ()).Lexing.pos_fname in
+      track_position (Parsing.symbol_start_pos ());
+      raise (Failure (format_error_with_position filename ("Type error in matrix assignment: " ^ msg)))
+  }
+
 
 Statement:
 | PRINT LPAREN VARIABLE RPAREN {
